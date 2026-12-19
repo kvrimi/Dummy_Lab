@@ -31,3 +31,12 @@ QCheckBox{spacing:5px;color:#405c71}
 QCheckBox::indicator{height:13px;width:13px;border-radius:4px;border:1px solid #bbcbd6;background:white}
 QCheckBox::indicator:checked{background:#00887e;border:2px solid #b8e6e0;width:11px;height:11px}
 
+QTabWidget::pane{border:0;background:#edf2f6}
+QTabBar::tab{background:#edf2f6;color:#526d84;padding:10px 24px;border-bottom:3px solid transparent;font-weight:bold}
+QTabBar::tab:selected{color:#007a73;border-bottom:3px solid #00887e;background:#fff}
+QTabBar::tab:hover{background:#e0f2f0}
+QComboBox,QSpinBox{border:1px solid #d3dfe8;background:#f8fafc;padding:6px 9px;border-radius:6px;min-width:65px}
+QComboBox QAbstractItemView{background:white;selection-background-color:#00786e;selection-color:white}
+QTableWidget{background:white;alternate-background-color:#f3f8fb;gridline-color:#e4ecf2;border:1px solid #dbe6ee;border-radius:6px;selection-background-color:#c6eee8;selection-color:#064b49}
+QHeaderView::section{padding:7px 1px;background:#edf4f8;color:#3a566f;border:0;font-weight:bold}
+QScrollArea{background:white}

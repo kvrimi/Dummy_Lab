@@ -1,14 +1,26 @@
-# HGL Studio Qt
+# HGL Studio Qt 2.1
 
-Dummy 六轴机械臂的 Windows 姿态工作台。支持三维仿真、参考姿态叠加、CSV 回放和只读串口监视。
+Dummy 六轴机械臂的 Windows 姿态工作台。支持三维姿态、点位编排、离线 DCE 与速度 PID 调参、曲线诊断和只读串口监视。
 
-[下载 Windows x64 运行包](https://github.com/kvrimi/HGLStudio-Qt/releases/download/v2.0.0/HGLStudio-Qt-2.0-win64.zip) · [查看发布记录](https://github.com/kvrimi/HGLStudio-Qt/releases)
+[控制器核查与操作指南](docs/control.md) · [查看发布记录](https://github.com/kvrimi/HGLStudio-Qt/releases)
 
 ![装饰外壳预览](docs/preview.png)
 
 ## 运行
 
 Windows x64 原生 PySide6 / Qt Widgets 桌面版。解压整个运行包，双击 HGLStudioQt.exe。请保留同目录的 _internal 文件夹。无需安装 Python 或浏览器，无网页、无 HTTP 服务。
+
+## 新增功能
+
+- **点位编排**　复制姿态到 A–H，逐点编辑、排序、设置时间，保存 JSON 或生成离线轨迹。
+- **离线调参**　位置 DCE 与速度 PID 分开设置。先记录对照再调一项，观察模拟响应和限幅变化。参数示例不代表实机设置。
+- **曲线与诊断**　查看关节角、差分速度和采样间隔，筛选时间窗后导出 CSV。实机连接期间不允许回放点位。
+
+![离线调参](docs/lab.png)
+
+![点位编排](docs/points.png)
+
+![曲线与诊断](docs/diagnostics.png)
 
 ## 外观与视图
 
@@ -35,6 +47,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\build.cmd
 .\.venv\Scripts\python.exe test_offline.py
+.\.venv\Scripts\python.exe test_lab.py
 .\dist\HGLStudioQt\HGLStudioQt.exe
 ```
 

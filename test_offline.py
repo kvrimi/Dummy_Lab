@@ -46,9 +46,14 @@ monitor.identity=lambda:True
 monitor.serial.Serial=Device
 w.begin(monitor.Monitor());until(lambda:w.last)
 assert not w.ctrl[0][1].isEnabled()
-w.compare();until(lambda:'0.0159' in w.msg.text() and '历史帧' not in w.msg.text())
+w.tabs.setCurrentIndex(3);a.processEvents()
+assert w.diag.query.isEnabled() and not w.points.runBtn.isEnabled()
+assert w.diag.snapshot and w.diag.snapshot[-1][1:7]==tuple(main.historic)
+w.diag.request();until(lambda:'0.0159' in w.msg.text() and '历史帧' not in w.msg.text())
+assert '0.0159' in w.diag.lastcheck
 Device.fail=True
 until(lambda:w.worker is None)
+assert not w.diag.query.isEnabled() and w.points.runBtn.isEnabled()
 assert w.view.frozen and w.ctrl[0][1].isEnabled()
 assert calls[-1]=='closed' and set(calls[:-1])=={b'#GETJPOS\n',b'#GETLPOS\n'}
 print('PASS',calls)

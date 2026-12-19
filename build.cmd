@@ -9,3 +9,4 @@ g++ -std=c++17 -O3 -static -shared -s raster.cpp -o raster.dll || exit /b 1
 if errorlevel 1 exit /b 1
 xcopy /E /I /Y licenses dist\HGLStudioQt\licenses >nul
 copy /Y README.md dist\HGLStudioQt\README.md >nul
+xcopy /E /I /Y docs dist\HGLStudioQt\docs >nul

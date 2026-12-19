@@ -1,3 +1,6 @@
+from PySide6.QtWidgets import QTabWidget
+from panels import Lab
+from workspace_pages import Points,Diagnostics
 import csv,sys,time,math,bisect,os
 from datetime import datetime
 from pathlib import Path
@@ -56,7 +59,7 @@ class Studio(QWidget):
  def __init__(self):
   super().__init__();self.setWindowTitle('HGL Studio   /   六轴姿态工作台   ·   Qt 桌面版')
   self.setWindowIcon(QIcon(str(ROOT/'arm.ico')))
-  self.resize(1360,850);self.setMinimumSize(1060,680)
+  self.resize(1360,850);self.setMinimumSize(1060,700)
   self.worker=None;self.frames=[];self.t=0;self.log=[];self.last=0
   self.playTimer=QTimer(self);self.playTimer.timeout.connect(self.tick)
   self.watch=QTimer(self);self.watch.timeout.connect(self.timeout);self.watch.start(250)
@@ -65,9 +68,11 @@ class Studio(QWidget):
   header=QFrame();header.setObjectName('header');header.setFixedHeight(62)
   self.status=label('●  离线仿真','status');self.connectBtn=button('连接实机  ·  只读',self.connect,'primary')
   logo=label('','logo');logo.setPixmap(QIcon(str(ROOT/'arm.ico')).pixmap(35,35))
-  bar=row(12,logo,label('HGL Studio','brand'),14,label('六轴姿态工作台','subtitle'),None,self.status,18,label('COM4    115200','subtitle'),10,self.connectBtn,10)
+  bar=row(12,logo,label('HGL Studio','brand'),9,label('2.1','subtitle'),None,self.status,18,label('COM4    115200','subtitle'),10,self.connectBtn,10)
   header.setLayout(bar);outer.addWidget(header)
-  body=QHBoxLayout();body.setContentsMargins(15,14,15,14);body.setSpacing(14);outer.addLayout(body,1)
+  self.tabs=QTabWidget();outer.addWidget(self.tabs,1)
+  stage=QWidget();self.tabs.addTab(stage,'三维姿态')
+  body=QHBoxLayout(stage);body.setContentsMargins(14,10,14,12);body.setSpacing(14)
   left=QVBoxLayout();left.setSpacing(12);body.addLayout(left,7)
   right=QVBoxLayout();right.setSpacing(12);body.addLayout(right,3)
   w,l=card();left.addWidget(w,1)
@@ -104,7 +109,17 @@ class Studio(QWidget):
   self.count=label('','muted');l.addLayout(row(add,clear,demo,None,self.count))
   self.disable.extend([imp,self.play,self.seek,add,clear,demo])
   note=label('候选固件参数  ·  未核实机械零位与轴向。\n主控回读无法独立证明实物姿态正确。','note');note.setWordWrap(True);right.addWidget(note)
+  self.lab=Lab();self.points=Points(self);self.diag=Diagnostics(self)
+  self.tabs.addTab(self.points,'点位编排')
+  self.tabs.addTab(self.lab,'离线调参')
+  self.tabs.addTab(self.diag,'曲线与诊断')
+  self.disable.extend([self.points.runBtn,self.points.openBtn])
+  self.tabs.currentChanged.connect(self.page)
   self.demo()
+ def page(self,i):
+  if i:self.pause()
+  if i==1:self.points.view.shell=self.view.shell;self.points.view.guides=self.view.guides;self.points.view.update()
+  if i==3:self.diag.refresh()
  def toggle(self,key,x):
   setattr(self.view,key,x);self.view.update()
  def edit(self,i,v):
@@ -142,10 +157,10 @@ class Studio(QWidget):
  def pause(self):
   self.playTimer.stop();self.play.setText('播放');self.view.moving=False;self.view.update()
  def demo(self):
-  self.pause();self.frames=[(2*i,v.copy()) for i,v in enumerate([HOME,[35,22,72,30,25,60],[-25,15,110,-35,-40,-65],HOME])];self.showtime(0)
+  self.pause();self.trackSource="离线示例 · 非实测";self.frames=[(2*i,v.copy()) for i,v in enumerate([HOME,[35,22,72,30,25,60],[-25,15,110,-35,-40,-65],HOME])];self.showtime(0)
  def add(self):
-  self.pause();self.t=self.frames[-1][0]+2 if self.frames else 0;self.frames.append((self.t,self.view.q.copy()));self.progress()
- def clear(self):self.pause();self.frames=[];self.t=0;self.progress()
+  self.pause();self.trackSource="离线编辑 · 关键帧";self.frames=list(self.frames);self.t=self.frames[-1][0]+2 if self.frames else 0;self.frames.append((self.t,self.view.q.copy()));self.progress()
+ def clear(self):self.pause();self.trackSource="离线轨迹";self.frames=[];self.t=0;self.progress()
  def start(self):
   if self.playTimer.isActive():self.pause();return
   if len(self.frames)<2:self.msg.setText('播放至少需要两个关键帧');return
@@ -164,7 +179,7 @@ class Studio(QWidget):
  def importCSV(self):
   self.pause();path=QFileDialog.getOpenFileName(self,'导入轨迹','','轨迹 (*.csv)')[0]
   if not path:return
-  try:self.frames=load_csv(path);self.showtime(0);self.msg.setText('已导入轨迹，仅离线回放')
+  try:self.frames=load_csv(path);self.trackSource="导入 CSV · 离线数据";self.showtime(0);self.msg.setText('已导入轨迹，仅离线回放')
   except (ValueError,OSError,OverflowError,csv.Error):self.msg.setText('CSV 格式错误，需递增时间加六个角度')
  def exportCSV(self):
   data=list(self.log if self.worker else self.frames)
@@ -183,11 +198,13 @@ class Studio(QWidget):
   if QMessageBox.question(self,'只读监视 COM4','仅查询关节与位姿，打开串口仍可能触发设备复位。\n请先固定机械臂、清空运动范围并确保能立即断电。\n断开监视不会停止电机。是否确认连接？',QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
   self.begin(Monitor())
  def begin(self,worker):
+  self.diag.lastcheck='本次连接尚未核对'
   self.worker=worker;self.last=0;self.log=[];self.progress()
   for b in self.disable:b.setEnabled(False)
   self.view.frozen=True;self.view.update();self.status.setText('●  正在连接');self.connectBtn.setText('断开监视')
   self.verify.setText('核对主控位姿');self.verify.setEnabled(False);self.tt.setText('只读采样');self.jtitle.setText('原始关节反馈')
   self.msg.setText('正在核对 COM4 身份…');self.hint.setText('无法判断各轴在线或使能状态')
+  self.diag.refresh()
   worker.frame.connect(self.receive);worker.finished.connect(self.finish);worker.start()
  def receive(self,frame):
   if not self.worker or self.worker.stop.is_set():return
@@ -202,7 +219,10 @@ class Studio(QWidget):
    self.verify.setEnabled(True)
    if max(abs(a-b) for a,b in zip(q,test[0]))>.02:self.msg.setText('关节角已变化，本次跳过比较')
    else:self.report(q,test[1],time.strftime('%H:%M:%S'))
+   self.diag.lastcheck=self.msg.text()
+  if self.tabs.currentIndex()==3:self.diag.refresh()
  def timeout(self):
+  if self.worker and self.tabs.currentIndex()==3 and self.last and time.monotonic()-self.last>.35:self.diag.refresh()
   if self.worker and self.last and time.monotonic()-self.last>1.6:self.stop('反馈超时')
  def stop(self,why='已停止监视'):
   self.worker.reason=why;self.worker.stop.set();self.connectBtn.setEnabled(False);self.view.frozen=True;self.view.update()
@@ -211,7 +231,9 @@ class Studio(QWidget):
   for b in [*self.disable,self.connectBtn,self.verify]:b.setEnabled(True)
   self.verify.setText('历史帧校验');self.tt.setText('轨迹仿真');self.jtitle.setText('关节仿真')
   self.hint.setText('原始角度直映  ·  橙色表示超出参考范围')
-  if self.log:self.frames=self.log;self.t=self.frames[-1][0]
+  if self.log:self.trackSource="已断开 · 记录回放";self.frames=self.log;self.t=self.frames[-1][0]
+  self.diag.lastcheck=w.reason+'。'+('核对未完成' if '等待' in self.diag.lastcheck else self.diag.lastcheck)
+  self.diag.refresh()
   self.view.frozen=bool(self.log);self.view.update();self.progress();self.msg.setText(w.reason+'  /  断开监视不会停止电机');w.deleteLater()
  def closeEvent(self,e):
   if self.worker:
@@ -229,5 +251,10 @@ if __name__=='__main__':
  a=app();window=Studio()
  if '--preview' in sys.argv:
   window.grab().save('preview.png');window.shell.click();window.grab().save('bare.png');window.shell.click();window.reference();window.compare();window.grab().save('comparison.png')
+  window.reference();window.demo()
+  for i,(_,q) in enumerate(window.frames):
+   window.points.table.setCurrentCell(i,0);window.points.set_angles(q);window.points.store()
+  for i,name in enumerate(['points','lab','diagnostics'],1):
+   window.tabs.setCurrentIndex(i);a.processEvents();window.grab().save(name+'.png')
  else:
   screen=a.primaryScreen().availableGeometry();window.resize(min(1360,screen.width()-25),min(850,screen.height()-55));window.show();sys.exit(a.exec())
