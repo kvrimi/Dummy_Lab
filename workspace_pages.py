@@ -116,7 +116,9 @@ class Points(QWidget):
         if not isinstance(data,list) or len(data)!=8:raise ValueError()
         clean=[None]*8
         for i,r in enumerate(data):
-            if r is None:continue
+            if r is None:
+                if meta is not None and meta[i] is not None:raise ValueError()
+                continue
             if not isinstance(r,list) or len(r)!=7 or not all(type(n) in (int,float) and math.isfinite(n) for n in r):raise ValueError()
             if not .1<=r[0]<=600:raise ValueError()
             require_pose(r[1:],'点位 '+chr(65+i)+' ')
@@ -124,9 +126,25 @@ class Points(QWidget):
             if meta is not None:
                 if not isinstance(meta[i],dict) or meta[i].get('verified') is not False:raise ValueError()
                 stamp=meta[i].get('at')
+                if not isinstance(stamp,str):raise ValueError()
                 if stamp!='时间未知':stamp=datetime.fromisoformat(stamp).isoformat(timespec='seconds')
             clean[i]={'source':'文件导入','at':stamp,'verified':False}
         self.meta=clean;self.data=data;self.update_table(0);self.notice.setText('已载入本地点位。')
+
+def envelope_indices(rows, columns, budget=2000):
+    """Sample in time order and keep each visible axis' extrema per bucket."""
+    n=len(rows)
+    if n<=budget:return range(n)
+    buckets=max(1,(budget-2)//(2*len(columns)))
+    width=math.ceil(n/buckets)
+    keep={0,n-1}
+    for start in range(0,n,width):
+        group=range(start,min(start+width,n))
+        for i in columns:
+            def value(k):return rows[k][i]
+            keep.add(min(group,key=value))
+            keep.add(max(group,key=value))
+    return sorted(keep)
 
 class Diagnostics(QWidget):
     def __init__(self,owner):
@@ -215,14 +233,14 @@ class Diagnostics(QWidget):
         speed=self.kind.currentIndex();idx=self.axis.currentIndex()
         series=speeds[1:] if speed else angles;xx=x[speed:]
         # Screen decimation does not affect statistics or CSV output.
-        stride=max(1,math.ceil(len(xx)/2000))
-        pick=list(range(0,len(xx),stride))
-        if xx and pick[-1]!=len(xx)-1:pick.append(len(xx)-1)
-        self.graph.plot(self.kind.currentText(),[xx[k] for k in pick],[(AXES[i],[series[k][i] for k in pick],COLORS[i]) for i in range(6) if not idx or idx-1==i])
+        columns=[idx-1] if idx else list(range(6))
+        pick=envelope_indices(series,columns)
+        self.graph.plot(self.kind.currentText(),[xx[k] for k in pick],[(AXES[i],[series[k][i] for k in pick],COLORS[i]) for i in columns])
         dt=x[-1]-x[0]
         detail=f'平均 {(len(x)-1)/dt:.2f} 帧/s   ·   最大间隔 {max(b-a for a,b in zip(x,x[1:])):.3f} s' if dt else '至少两帧才可计算速度'
         if exceeded:detail+='   窗内越界 '+'、'.join(exceeded)
         alerts=violations(angles[-1]);detail+=('   末帧越界  '+'  '.join(alerts)) if alerts else ''
-        self.summary.setText(f'{len(x)} 帧   ·   {dt:.2f} s   ·   '+detail+('   ·   曲线已抽样' if stride>1 else ''))
+        self.summary.setText(f'{len(x)} 帧   ·   {dt:.2f} s   ·   '+detail+('   ·   曲线已抽样' if len(pick)<len(series) else ''))
     def export(self):
+        self.refresh()  # Include samples received between throttled graph updates.
         savecsv(self,'joint_diagnostics.csv',['time_s',*[a+'_deg' for a in AXES],*[a+'_deg_s' for a in AXES]],self.snapshot)

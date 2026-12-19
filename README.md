@@ -1,16 +1,24 @@
-# HGL Studio Qt 2.2
+# rimi 2.3
 
-Dummy 六轴机械臂的 Windows 姿态工作台。支持三维姿态、点位编排、离线 DCE 与速度 PID 调参、曲线诊断和只读串口监视。
+rimi 是为 Dummy 六轴机械臂制作的 Windows 姿态工作台。支持三维姿态、点位编排、离线 DCE 与速度 PID 调参、曲线诊断和只读串口监视。
 
 [经济款核对与整改记录](docs/review-2.2.md) · [控制器核查与操作指南](docs/control.md) · [查看发布记录](https://github.com/kvrimi/HGLStudio-Qt/releases)
 
-![装饰外壳预览](docs/preview.png)
+![rimi 鼠标流光演示](docs/motion.webp)
+
+[高清静态预览](docs/preview.png) · [2.3 代码复查记录](docs/review-2.3.md)
 
 ## 运行
 
-Windows x64 原生 PySide6 / Qt Widgets 桌面版。解压整个运行包，双击 HGLStudioQt.exe。请保留同目录的 _internal 文件夹。无需安装 Python 或浏览器，无网页、无 HTTP 服务。
+Windows x64 原生 PySide6 / Qt Widgets 桌面版。解压整个运行包，双击 rimi.exe。请保留同目录的 _internal 文件夹。无需安装 Python 或浏览器，无网页、无 HTTP 服务。
 
-## 2.2 经济款
+## 2.3 界面与诊断
+
+- 左上角为手绘几何字标和关节图形。窗口与可执行文件统一使用 rimi，仓库地址和旧点位、调参 JSON 的格式标识保持兼容。
+- 在三维页下方勾选“流光”，移动鼠标可看到渐变高光和轻微视差。光影跟随指针减速，静止后暂停，移出窗口会淡回底色。取消勾选可立即恢复静态背景。
+- 调整了 CSV 解析、长记录的曲线显示、诊断导出与只读核对时序。原有轨迹、外壳、仿真和只读限制保留。
+
+## 经济款适配
 
 - 按指定的 inverse3_v3 主控文件固定参数。连接时核对当前在场的 USB 接口，程序无法自动识别板上固件。只读监视没有停止电机的能力。
 - 缺轴可能仍返回六个角。每轴标明同初值、未知或越界，原始记录与仿真轨迹分开。只读数据、冻结帧、历史校验和导入轨迹不能直接采点。点击“仿真初值”恢复独立编辑。
@@ -35,7 +43,7 @@ Windows x64 原生 PySide6 / Qt Widgets 桌面版。解压整个运行包，双�
 - 左键旋转，右键平移，滚轮缩放。打开“固件轴线”查看橙色运动链和青色转轴。“设为参考”冻结橙色模型，再调整模拟角或连接只读监视，屏幕显示两姿态末端距离。
 - 初始姿态 [0,0,90,0,0,0] 只用于展示。使用经济款固件几何常量 134、35、146、117、52、62.5 mm，沿用 1.1 版的轴心、方向、外观网格对齐及 15 mm 示意底脚。J1–J6 直接使用回读角，无额外取反、偏置或减速比换算。未核实现场固件版本和机械零位。
 - 模型自检对照 501 组关节角，历史帧校验使用此前一组静态样本。通过仅证明计算相符，不能判断实物装配和轴向。
-- 可播放示例、记录关键帧、导入导出 CSV。每行首列为递增秒数或 ISO 时间，其后六列为角度，表头以 time 开头。示教帧间隔 2 秒，线性插值，无动力学、限速或碰撞检查。断开监视后保留原轨迹。各次采样仅保留在内存中，退出前请导出。
+- 可播放示例、记录关键帧、导入导出 CSV。每行首列为递增秒数或 ISO 时间。无表头时固定按 J1 到 J6 排列。有表头时首列可用 time、time_s 或 timestamp，其余列用 J1 到 J6 或 J1_deg 到 J6_deg，允许调换顺序。示教帧间隔 2 秒，线性插值，无动力学、限速或碰撞检查。断开监视后保留原轨迹。各次采样仅保留在内存中，退出前请导出。
 
 ## 只读监视
 
@@ -56,7 +64,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe test_offline.py
 .\.venv\Scripts\python.exe test_lab.py
 .\.venv\Scripts\python.exe test_review.py
-.\dist\2.2\HGLStudioQt\HGLStudioQt.exe
+.\.venv\Scripts\python.exe test_rimi.py
+.\dist\2.3\rimi\rimi.exe
 ```
 
 - main.py、viewport.py 和 raster.cpp 分别负责 Qt 控件、关节层级及本地渲染。build.cmd 会重新编译 raster.dll 并打包。

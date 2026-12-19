@@ -3,7 +3,6 @@ Studio,QStackedWidget,QFrame#header { background:#222124; }
 QFrame#card { border-radius:20px; background:#ebe8f3; }
 QFrame#val { border-radius:12px; background:#dbd5e9; }
 QLabel { background:transparent; }
-QLabel#brand { font: bold 23px "Segoe UI"; color:#f6f2fc; }
 QLabel#subtitle { font:14px "Consolas"; color:#cec6dc; }
 QLabel#status { color:#d8f786; font-weight:bold; }
 QLabel#heading { font-size:17px; font-weight:bold; }

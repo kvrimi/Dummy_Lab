@@ -123,6 +123,7 @@ class Monitor(QThread):
             with serial.Serial(port=None,baudrate=115200,timeout=.035,write_timeout=WRITE) as dev:
                 dev.port=PORT
                 dev.dtr=dev.rts=False
+                self.guard()
                 dev.open()
                 opened = True
                 if self.stop.wait(.65):
@@ -133,11 +134,14 @@ class Monitor(QThread):
                 while not self.stop.is_set():
                     start = time.monotonic()
                     self.deadline = start+WRITE+READ+.25
-                    first,q = self.request(dev,'关节')
-                    self.frame.emit((first,q,None))
-                    if self.check.is_set():
+                    # A check starts with a fresh J request issued after the click.
+                    checking = self.check.is_set()
+                    if checking:
                         self.check.clear()
                         self.deadline = start+GROUP_BUDGET
+                    first,q = self.request(dev,'关节')
+                    self.frame.emit((first,q,None))
+                    if checking:
                         self.phase = '核对位姿'
                         self.wait_gap()
                         middle,p = self.request(dev,'核对位姿',True)

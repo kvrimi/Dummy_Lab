@@ -190,7 +190,7 @@ class Lab(QWidget):
         self.profiles=[r.copy() for r in data];self.refs=[None]*6;self.reload()
 
 def save_json(parent,name,data):
-    path=QFileDialog.getSaveFileName(parent,'保存到本地','HGL_'+name+'.json','JSON (*.json)')[0]
+    path=QFileDialog.getSaveFileName(parent,'保存到本地','rimi_'+name+'.json','JSON (*.json)')[0]
     if not path:return
     try:Path(path).write_text(json.dumps({'format':'HGL-'+name+('-2' if name=='points' else '-1'),'data':data},ensure_ascii=False,indent=2),encoding='utf8')
     except OSError as e:QMessageBox.warning(parent,'保存失败',str(e))

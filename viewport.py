@@ -28,7 +28,7 @@ class View(QWidget):
   with np.load(ROOT/'robot.npz') as a:self.v=a['v'];self.i=a['i']
   for src,dst in [(0x03bcae,0xc7f348),(0x141f31,0x19161f),(0x263b52,0x322d40),(0x53667c,0x655977),(0xabb9cc,0xb9adc8),(0xe2e9f1,0xf7f4ff),(0xf9a230,0xc594ff)]:self.v[self.v[:,7]==src,7]=dst
   self.source='离线';self.q=[0,0,90,0,0,0];self.ref=None;self.shell=True;self.guides=False;self.labels=True;self.grid=True
-  self.drag=None;self.reset()
+  self.drag=None;self._layers={};self.reset()
  def reset(self,mode=0):
   self.az,self.el=[(.61,.35),(0,0),(1.5708,0),(0,1.57079)][mode];self.zoom=1;self.pan=QPointF();self.update()
  def mousePressEvent(self,e):self.drag=e.position()
@@ -43,7 +43,7 @@ class View(QWidget):
   self.zoom=np.clip(self.zoom*1.13**(e.angleDelta().y()/120),.28,5);self.update()
  def paintEvent(self,e):
   w=self.width();h=self.height();p=QPainter(self);p.setRenderHint(QPainter.Antialiasing);p.setRenderHint(QPainter.SmoothPixmapTransform)
-  rounded(p,self.rect(),'stage',16)
+  rounded(p,self,'stage',16)
   a,b=self.az,self.el;scale=min(w/585,h/466)*self.zoom
   cam=np.array([[cos(a),sin(a),0,0],[sin(a)*sin(b),-cos(a)*sin(b),-cos(b),0],[sin(a)*cos(b),-cos(a)*cos(b),sin(b),0]])*scale
   cam[:,3]=[w*.5+self.pan.x(),h*.5+self.pan.y(),0]-cam[:,:3]@[72,0,178]
@@ -57,18 +57,28 @@ class View(QWidget):
   def layer(q,ghost):
    mats=cam@chain(q)
    ss=1 if self.drag or self.moving or w*h>2000000 else 2
+   # Cache only the current and optional reference raster. Hover lighting
+   # repaints the backdrop without reprocessing the robot triangles.
+   key=(w,h,ss,self.shell,cam.tobytes(),tuple(q))
+   cached=self._layers.get(ghost)
+   if cached is not None and cached[0]==key:
+    p.drawImage(self.rect(),cached[1])
+    return mats
    mat=np.ascontiguousarray(mats*ss,dtype='f')
    image=QImage(w*ss,h*ss,QImage.Format_ARGB32);image.fill(0)
    native(ct.addressof(ct.c_char.from_buffer(image.bits())),w*ss,h*ss,mat.ctypes.data,self.v.ctypes.data,len(self.v),self.i.ctypes.data,self.i.size,self.shell,ghost)
+   if ss>1:image=image.scaled(w,h,Qt.IgnoreAspectRatio,Qt.SmoothTransformation)
+   self._layers[ghost]=(key,image)
    p.drawImage(self.rect(),image)
    return mats
   if self.ref is not None:layer(self.ref,1)
+  else:self._layers.pop(1,None)
   m=layer(self.q,0)
   def proj(i,x=0,y=0,z=0):return pt(m[i]@[x,y,z,1])
-  end=proj(6,62.5)
+  end=proj(6,DIMENSIONS[-1])
   if self.guides:
    p.setPen(QPen(QColor('#f28b22'),2))
-   path=[proj(0),proj(1,0,0,134),proj(2),proj(3),proj(4),proj(5),end]
+   path=[proj(0),proj(1,0,0,DIMENSIONS[0]),proj(2),proj(3),proj(4),proj(5),end]
    for x,y in zip(path,path[1:]):p.drawLine(x,y)
    p.setPen(QPen(QColor('#00b5b1'),2))
    for i in [2,3,5]:p.drawLine(proj(i,0,-54),proj(i,0,54))
@@ -84,7 +94,7 @@ class View(QWidget):
     prev.append(center);r=QRectF(center.x()-16,center.y()-11,32,22)
     p.setPen(QPen(QColor('#534866'),1));p.drawLine(anchor,center);p.setPen(Qt.NoPen);p.setBrush(QColor('#242129'));p.drawRoundedRect(r,6,6)
     p.setPen(Qt.white);p.drawText(r,Qt.AlignCenter,'J'+str(i+1))
-  p.setPen(QColor('#554b69'));p.setFont(QFont('Microsoft YaHei UI',9));p.drawText(16,25,'HGL   /   STEP     ·     '+('装饰外壳' if self.shell else '原始外观'))
+  p.setPen(QColor('#554b69'));p.setFont(QFont('Microsoft YaHei UI',9));p.drawText(16,25,'STEP     ·     '+('装饰外壳' if self.shell else '原始外观'))
   if self.source in ('主控缓存','历史帧','冻结','导入 CSV'):
    text=self.source+'   /   未验证实物姿态'
    r=QRectF(w-221,h-43,208,30)

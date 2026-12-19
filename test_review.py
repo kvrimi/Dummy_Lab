@@ -149,7 +149,9 @@ def run(tmp):
     w.begin(monitor.Monitor());until(lambda:w.last)
     w.last-=2
     w.timeout()
-    assert w.view.frozen and not w.worker.stop.is_set()
+    assert w.view.frozen and not w.worker.stop.is_set() and not w.verify.isEnabled()
+    until(lambda:not w.view.frozen)
+    assert w.verify.isEnabled()
     w.worker.deadline=time.monotonic()-1
     w.timeout();until(lambda:w.worker is None)
     assert '超时' in w.msg.text() and w.frames==original
