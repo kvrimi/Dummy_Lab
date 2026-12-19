@@ -151,10 +151,10 @@ def run(tmp):
     w.timeout()
     assert w.view.frozen and not w.worker.stop.is_set() and not w.verify.isEnabled()
     until(lambda:not w.view.frozen)
-    assert w.verify.isEnabled()
+    assert w.verify.isEnabled() and w.watch.isActive()
     w.worker.deadline=time.monotonic()-1
     w.timeout();until(lambda:w.worker is None)
-    assert '超时' in w.msg.text() and w.frames==original
+    assert '超时' in w.msg.text() and w.frames==original and not w.watch.isActive()
     assert set(calls)=={J,L}
 
 monitor.serial.Serial=Device

@@ -1,9 +1,14 @@
+import os
+# Only small 3x3/4x4 matrix operations. Avoid allocating a pool per CPU core.
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+
 from PySide6.QtWidgets import QStackedWidget,QTabBar
-from finish import Panel,LightField,transport_icon
+from finish import Panel,transport_icon
 from brand import signature
 from panels import Lab
 from workspace_pages import Points,Diagnostics
-import csv,sys,time,bisect,os
+from telemetry import Frames,raw_rows
+import csv,sys,time,bisect
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,QSignalBlocker
@@ -45,7 +50,7 @@ def card(kind=None):
  w=Panel(kind) if kind else QFrame();w.setObjectName('glass' if kind else 'card');l=QVBoxLayout(w);l.setSpacing(10);l.setContentsMargins(15,12,15,12);return w,l
 def load_csv(path,diagnostic=False):
  if Path(path).stat().st_size>8000000:raise ValueError()
- data=[];order=list(range(6));clock=None
+ data=Frames();order=list(range(6));clock=None;previous=None
  with open(path,encoding='utf-8-sig',newline='') as f:
   for i,r in enumerate(csv.reader(f)):
    if i==0 and r and r[0].strip().lower().startswith('time'):
@@ -63,25 +68,25 @@ def load_csv(path,diagnostic=False):
    if not data:start=t;clock=kind
    if kind!=clock:raise ValueError('时间列混用了不同的时间格式')
    t-=start;v=[float(r[1+k]) for k in order]
-   if not 0<=t<=86400 or (data and t<=data[-1][0]) or not all(abs(x)<=3600 for x in v):raise ValueError()
-   if data and not np.isfinite(7200.0/(t-data[-1][0])):raise ValueError("时间间隔过小")
+   if not 0<=t<=86400 or (previous is not None and t<=previous) or not all(abs(x)<=3600 for x in v):raise ValueError()
+   if previous is not None and not np.isfinite(7200.0/(t-previous)):raise ValueError("时间间隔过小")
    if not diagnostic:require_pose(v,f'第 {i+1} 行')
-   data.append((t,v))
+   data.append((t,v));previous=t
  if not data:raise ValueError()
  return data
 class Studio(QWidget):
  def __init__(self):
-  super().__init__();self.setWindowTitle('rimi   /   六轴姿态工作台   ·   2.3')
+  super().__init__();self.setWindowTitle('rimi   /   六轴姿态工作台   ·   2.4')
   self.setWindowIcon(QIcon(str(ROOT/'arm.ico')))
   self.resize(1360,850);self.setMinimumSize(1060,700)
-  self.check_pending=False;self.sessions=[];self.source="离线";self.worker=None;self.frames=[];self.t=0;self.log=[];self.last=0
+  self.check_pending=False;self.sessions=[];self.source="离线";self.worker=None;self.frames=[];self.t=0;self.log=Frames();self.last=0
   self.playTimer=QTimer(self);self.playTimer.timeout.connect(self.tick)
-  self.watch=QTimer(self);self.watch.timeout.connect(self.timeout);self.watch.start(250)
+  self.watch=QTimer(self);self.watch.timeout.connect(self.timeout)
   self.view=View();self.view.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding)
   outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(0)
   header=QFrame();header.setObjectName('header');header.setFixedHeight(73)
   self.status=label('●  离线仿真','status');self.connectBtn=button('只读连接',self.connect,'primary')
-  logo=label('','logo');logo.setPixmap(signature());logo.setAccessibleName('rimi');logo.setToolTip('rimi  2.3')
+  logo=label('','logo');logo.setPixmap(signature());logo.setAccessibleName('rimi');logo.setToolTip('rimi  2.4')
   nav=QTabBar();nav.setExpanding(False);nav.setDrawBase(False);nav.setCursor(Qt.PointingHandCursor)
   for item in ['三维姿态','点位编排','离线调参','曲线与诊断']:nav.addTab(item)
   bar=row(8,logo,None,nav,None,self.status,4,label('COM4  /  115200','subtitle'),5,self.connectBtn,8)
@@ -97,9 +102,7 @@ class Studio(QWidget):
   l.addLayout(row(label('姿态视图','heading'),None,self.ref,*[button(n,lambda i=i:self.view.reset(i)) for i,n in enumerate(['复位视角','正视','侧视','俯视'])]))
   l.addWidget(self.view,1)
   self.shell=check('装饰外壳',True,lambda x:self.toggle('shell',x))
-  self.glow=check('流光',True,lambda active:self.light.set_enabled(active))
-  self.glow.setToolTip('让背景光影跟随鼠标移动')
-  l.addLayout(row(self.shell,check('固件轴线',False,lambda x:self.toggle('guides',x)),check('轴号',True,lambda x:self.toggle('labels',x)),check('网格',True,lambda x:self.toggle('grid',x)),self.glow,None,label('左键旋转   右键平移   滚轮缩放','muted')))
+  l.addLayout(row(self.shell,check('固件轴线',False,lambda x:self.toggle('guides',x)),check('轴号',True,lambda x:self.toggle('labels',x)),check('网格',True,lambda x:self.toggle('grid',x)),None,label('左键旋转   右键平移   滚轮缩放','muted')))
   w,l=card();left.addWidget(w)
   self.selfBtn=button('模型自检',self.selftest);self.verify=button('历史帧校验',self.compare)
   l.addLayout(row(label('末端位姿','heading'),label('固件正解  /  不含夹爪','muted'),None,self.selfBtn,self.verify))
@@ -136,7 +139,6 @@ class Studio(QWidget):
   self.disable.extend([self.points.runBtn,self.points.openBtn,self.points.copyBtn])
   self.tabs.currentChanged.connect(self.page)
   self.demo()
-  self.light=LightField(self,[self.view,self.points.view])
  def page(self,i):
   if i:self.pause()
   if i==1:self.points.view.shell=self.view.shell;self.points.view.guides=self.view.guides;self.points.view.update()
@@ -210,7 +212,7 @@ class Studio(QWidget):
   require_pose(self.view.q)
   if self.trackSource.startswith('导入'):
    self.msg.setText('请先清空导入轨迹，再记录离线关键帧。');return
-  self.pause();self.trackSource="离线编辑 · 关键帧";self.frames=list(self.frames);self.t=self.frames[-1][0]+2 if self.frames else 0;self.frames.append((self.t,self.view.q.copy()));self.progress()
+  self.pause();self.trackSource="离线编辑 · 关键帧";self.t=self.frames[-1][0]+2 if self.frames else 0;self.frames.append((self.t,self.view.q.copy()));self.progress()
  def clear(self):
   if self.worker:return
   self.pause();self.trackSource="离线轨迹";self.frames=[];self.t=0;self.progress();self.home()
@@ -248,15 +250,16 @@ class Studio(QWidget):
   try:self.frames=load_csv(path);self.trackSource="导入 CSV · 离线数据";self.showtime(0);self.msg.setText('已导入轨迹，仅离线回放')
   except (ValueError,OSError,OverflowError,csv.Error) as exc:self.msg.setText(str(exc) if any(k in str(exc) for k in ('越界','表头','时间')) else 'CSV 格式错误，需递增时间加六个角度')
  def exportCSV(self):
-  data=list(self.log if self.worker else self.frames)
+  data=self.log if self.worker else self.frames
   if not data:self.msg.setText('没有可导出的数据');return
+  rows=raw_rows(data);count=len(data)
   path=QFileDialog.getSaveFileName(self,'保存轨迹','rimi.csv','轨迹 (*.csv)')[0]
   if path:
    try:
     with open(path,'w',newline='',encoding='utf-8') as f:
      w=csv.writer(f);w.writerow(['time_s']+['J%d_deg'%i for i in range(1,7)])
-     for t,q in data:w.writerow([t,*q])
-    self.msg.setText('已保存 '+str(len(data))+' 帧')
+     w.writerows(rows)
+    self.msg.setText('已保存 '+str(count)+' 帧')
    except OSError:self.msg.setText('写入失败，请检查文件是否被占用')
  def connect(self):
   if self.worker:self.stop();return
@@ -268,7 +271,7 @@ class Studio(QWidget):
   self.pause()
   self.check_pending=False;self.diag.lastcheck='本次连接尚未核对'
   self.previous=(self.view.q.copy(),self.source)
-  self.worker=worker;self.last=0;self.log=[];self.progress()
+  self.worker=worker;self.last=0;self.log=Frames();self.progress()
   self.session={'name':datetime.now().astimezone().isoformat(timespec='seconds'),'data':self.log,'checks':[],'reason':'监视中','instance':''}
   self.sessions.append(self.session);self.diag.add_session(self.session)
   for b in self.disable:b.setEnabled(False)
@@ -276,7 +279,7 @@ class Studio(QWidget):
   self.verify.setText('核对主控位姿');self.verify.setEnabled(False);self.tt.setText('只读采样');self.jtitle.setText('原始关节反馈')
   self.msg.setText('正在核对 COM4 身份…');self.hint.setText('无法判断各轴在线或使能状态')
   self.diag.refresh()
-  worker.frame.connect(self.receive);worker.finished.connect(self.finish);worker.start()
+  worker.frame.connect(self.receive);worker.finished.connect(self.finish);self.watch.start(250);worker.start()
  def receive(self,frame):
   if not self.worker or self.worker.stop.is_set():return
   if self.sender() is not None and self.sender() is not self.worker:return
@@ -312,6 +315,7 @@ class Studio(QWidget):
   self.worker.reason=why;self.worker.stop.set();self.connectBtn.setEnabled(False);self.verify.setEnabled(False)
   self.view.frozen=True;self.view.update();self.status.setText('●  断开中');self.diag.progress()
  def finish(self):
+  self.watch.stop()
   w=self.worker;self.worker=None;self.connectBtn.setText('只读连接')
   for b in [*self.disable,self.connectBtn,self.verify]:b.setEnabled(True)
   self.verify.setText('历史帧校验');self.tt.setText('轨迹仿真')
@@ -331,7 +335,7 @@ class Studio(QWidget):
   e.accept()
 def app():
  a=QApplication(sys.argv)
- a.setApplicationName('rimi');a.setApplicationVersion('2.3')
+ a.setApplicationName('rimi');a.setApplicationVersion('2.4')
  for f in ('msyh.ttc','msyhbd.ttc','consola.ttf','consolab.ttf'):
   QFontDatabase.addApplicationFont(os.path.join(os.environ.get('WINDIR','C:/Windows'),'Fonts',f))
  a.setFont(QFont('Microsoft YaHei UI',10))

@@ -1,17 +1,30 @@
 """Procedural colour fields for the Qt surface, independent of the CAD scene."""
 from functools import lru_cache
 import numpy as np
-from PySide6.QtCore import Qt,QRectF,QEvent,QObject,QPointF,QTimer
-from PySide6.QtGui import QImage,QPainter,QPainterPath,QPixmap,QIcon,QColor,QRadialGradient
+from PySide6.QtCore import Qt,QRectF
+from PySide6.QtGui import QImage,QPainter,QPainterPath,QPixmap,QIcon,QColor
 from PySide6.QtWidgets import QFrame
 
-@lru_cache(None)
+@lru_cache(maxsize=3)
 def surface(kind):
     h,w={'deck':(1050,820),'glass':(440,950),'stage':(920,1500)}[kind]
-    y,x=np.mgrid[:h,:w].astype('f')
-    x/=w
-    y/=h
-    a=np.array([207,199,231],dtype='f')+0*x[...,None]
+    # Keep the original texture and grain, but never allocate full-size
+    # floating point planes for the colour fields and trigonometric terms.
+    result=QImage(w,h,QImage.Format_RGB888)
+    pixels=np.ndarray((h,w,3),np.uint8,buffer=result.bits(),
+                      strides=(result.bytesPerLine(),3,1))
+    rng=np.random.default_rng(45)
+    x=np.arange(w,dtype='f')[None,:]/w
+    for start in range(0,h,32):
+        tile=pixels[start:start+32]
+        y=np.arange(start,start+len(tile),dtype='f')[:,None]/h
+        _paint_strip(kind,x,y,tile,rng)
+    return result
+
+
+def _paint_strip(kind,x,y,pixels,rng):
+    a=np.empty(pixels.shape,dtype='f')
+    a[:]=(207,199,231)
     def wash(rgb,mask):
         a[:] += (np.asarray(rgb,dtype='f')-a)*np.clip(mask,0,1)[...,None]
     def spot(cx,cy,rx,ry):
@@ -41,119 +54,8 @@ def surface(kind):
             wash(color,mix*np.clip((oil-cut)/width+.5,0,1))
         if kind=='deck':
             wash([244,233,251],np.clip((y-.12)*4,0,.44))
-    a+=np.random.default_rng(45).normal(0,1.65,(h,w,1)).astype('f')
-    rgb=np.ascontiguousarray(a.clip(0,255),dtype='uint8')
-    return QImage(rgb.data,w,h,w*3,QImage.Format_RGB888).copy()
-
-class LightField(QObject):
-    """Window-local hover only. The timer sleeps when the surfaces settle."""
-    def __init__(self, window, views):
-        super().__init__(window)
-        self.window = window
-        self.layers = [*window.findChildren(Panel), *views]
-        for layer in self.layers:
-            layer.lighting = self
-        self.enabled = True
-        self.point = self.trail = self.target = QPointF(.5,.5)
-        self.power = self.goal = 0.
-        self.timer = QTimer(self)
-        self.timer.setInterval(33)
-        self.timer.timeout.connect(self.advance)
-        window.setAttribute(Qt.WA_Hover)
-        window.installEventFilter(self)
-
-    def eventFilter(self, obj, event):
-        kind = event.type()
-        if kind == QEvent.HoverMove and self.enabled and obj.isVisible():
-            pos = event.position()
-            self.follow(pos.x()/max(1,obj.width()), pos.y()/max(1,obj.height()))
-        elif kind in (QEvent.Leave, QEvent.WindowDeactivate):
-            self.release()
-        elif kind == QEvent.Hide:
-            self.reset()
-        return False
-
-    def follow(self, x, y):
-        if not self.enabled:
-            return
-        self.target = QPointF(max(0,min(1,x)), max(0,min(1,y)))
-        if self.power == 0:
-            self.point = self.trail = self.target
-        self.goal = 1.
-        if not self.timer.isActive():
-            self.timer.start()
-
-    def release(self):
-        self.goal = 0.
-        if self.power and not self.timer.isActive():
-            self.timer.start()
-
-    def reset(self):
-        self.timer.stop()
-        self.power = self.goal = 0.
-        self.repaint_layers()
-
-    def set_enabled(self, enabled):
-        self.enabled = enabled
-        if not enabled:
-            self.reset()
-
-    def advance(self):
-        if not self.window.isVisible() or self.window.isMinimized():
-            self.reset()
-            return
-        self.point = self.point + (self.target-self.point)*.28
-        self.trail = self.trail + (self.point-self.trail)*.16
-        self.power += (self.goal-self.power)*.18
-        if abs(self.power-self.goal)<.005 and (
-                not self.goal or (self.target-self.trail).manhattanLength()
-                + (self.target-self.point).manhattanLength()<.001):
-            self.power = self.goal
-            self.point = self.trail = self.target
-            self.timer.stop()
-        self.repaint_layers()
-
-    def repaint_layers(self):
-        for layer in self.layers:
-            if layer.isVisible():
-                layer.update()
-
-    def draw(self, painter, widget, kind, rect, image):
-        # Parallax only on the ink in the joint panel. Never transform the CAD.
-        x,y = self.point.x(),self.point.y()
-        energy = self.power
-        if kind == 'deck':
-            crop = image.width()*.11*energy
-            source = QRectF(crop*(1-x), 0, image.width()-crop,
-                            image.height()*(1-.09*y*energy))
-            painter.drawImage(QRectF(rect), image, source)
-        else:
-            painter.drawImage(rect,image)
-        origin = widget.mapTo(self.window,QPointF())
-        def local(pt):
-            return QPointF(pt.x()*self.window.width(),pt.y()*self.window.height())-origin
-
-        near = local(self.point)
-        tail = local(self.trail)
-        width,height = rect.width(),rect.height()
-        r = max(160, min(width,height)*.55)
-        # A broad counter-moving field, a soft trailing tint and a pearl highlight.
-        def bloom(center, radius, palette):
-            if not QRectF(rect).adjusted(-radius,-radius,radius,radius).contains(center):
-                return
-            light = QRadialGradient(center, radius)
-            for stop, color, alpha in palette:
-                c = QColor(color)
-                c.setAlpha(round(alpha*energy))
-                light.setColorAt(stop,c)
-            painter.fillRect(QRectF(center.x()-radius,center.y()-radius,
-                                    2*radius,2*radius),light)
-        bloom(QPointF(width*(.92-.75*x),height*(.18+.71*y)),r*1.38,
-              [(0,'#b8ffe4',66),(.53,'#b7a1ff',34),(1,'#bea4ff',0)])
-        bloom(tail+QPointF(-r*.23,r*.16),r*1.12,
-              [(0,'#ff90cd',106),(.48,'#c293ff',58),(1,'#d2b7ff',0)])
-        bloom(near+QPointF(r*.16,-r*.06),r,
-              [(0,'#fffdef',168),(.22,'#eeff9a',124),(.62,'#91f8e2',68),(1,'#99f5eb',0)])
+    a+=rng.normal(0,1.65,(*pixels.shape[:2],1)).astype('f')
+    pixels[:]=a.clip(0,255)
 
 
 def rounded(p,widget,kind,radius):
@@ -163,11 +65,7 @@ def rounded(p,widget,kind,radius):
     rect=widget.rect()
     path.addRoundedRect(QRectF(rect),radius,radius)
     p.setClipPath(path)
-    light=getattr(widget,'lighting',None)
-    if light is not None and light.power:
-        light.draw(p,widget,kind,rect,surface(kind))
-    else:
-        p.drawImage(rect,surface(kind))
+    p.drawImage(rect,surface(kind))
 
 
 class Panel(QFrame):

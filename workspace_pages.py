@@ -1,5 +1,7 @@
 """Local pose library and read-only diagnostics."""
 import math,time
+import numpy as np
+from telemetry import Frames,Window,matrix,raw_rows
 from datetime import datetime
 from economic import LIMITS,require_pose,warning,violations
 from PySide6.QtCore import Qt,QSignalBlocker
@@ -137,14 +139,19 @@ def envelope_indices(rows, columns, budget=2000):
     if n<=budget:return range(n)
     buckets=max(1,(budget-2)//(2*len(columns)))
     width=math.ceil(n/buckets)
-    keep={0,n-1}
-    for start in range(0,n,width):
-        group=range(start,min(start+width,n))
-        for i in columns:
-            def value(k):return rows[k][i]
-            keep.add(min(group,key=value))
-            keep.add(max(group,key=value))
-    return sorted(keep)
+    values=np.asarray(rows)
+    groups,tail=divmod(n,width)
+    offsets=np.arange(groups)*width
+    keep=[np.array([0,n-1])]
+    for col in columns:
+        y=values[:,col]
+        block=y[:groups*width].reshape(groups,width)
+        keep.extend((offsets+block.argmin(axis=1),offsets+block.argmax(axis=1)))
+        if tail:
+            last=y[-tail:]
+            keep.append(n-tail+np.array([last.argmin(),last.argmax()]))
+    return np.unique(np.concatenate(keep)).tolist()
+
 
 class Diagnostics(QWidget):
     def __init__(self,owner):
@@ -159,7 +166,9 @@ class Diagnostics(QWidget):
         self.importBtn=btn('导入记录',owner.import_record)
         self.trace=btn('导出核对记录',self.export_checks)
         self.raw=btn('导出完整采样',self.export_raw)
-        panel.addLayout(line(self.records,None,self.importBtn,self.raw,self.trace))
+        self.removeBtn=btn('移除记录',self.remove_session)
+        self.session_number=0
+        panel.addLayout(line(self.records,None,self.importBtn,self.raw,self.trace,self.removeBtn))
         self.graph=Graph();panel.addWidget(self.graph,1)
         self.summary=wrap('','result');panel.addWidget(self.summary)
         self.table=table(['关节','最后角度 °','最小 °','最大 °','变化量 °','最后速度 °/s'],6)
@@ -183,24 +192,43 @@ class Diagnostics(QWidget):
             self.owner.compare();self.refresh()
     def add_session(self,session):
         title=session['name'][:19].replace('T',' ') if session['reason']=='监视中' else session['name'][:19]
-        self.records.addItem('记录 '+str(len(self.owner.sessions))+'   '+title)
+        self.session_number+=1
+        self.records.addItem('记录 '+str(self.session_number)+'   '+title)
         self.records.setItemData(self.records.count()-1,session['name'],Qt.ToolTipRole)
         self.records.setCurrentIndex(self.records.count()-1)
     def selected(self):
         i=self.records.currentIndex()
         return self.owner.sessions[i-1] if i>0 else None
+    def remove_session(self):
+        o=self.owner
+        session=self.selected()
+        if not session or o.worker and session is o.session:return
+        if QMessageBox.question(self,'移除记录','从本次运行中移除所选记录和核对结果？未导出的数据将丢失，原文件不受影响。',
+                                QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
+        if self.selected() is not session:return
+        i=self.records.currentIndex()
+        with QSignalBlocker(self.records):
+            o.sessions.pop(i-1)
+            self.records.removeItem(i)
+            self.records.setCurrentIndex(0)
+        if session is getattr(o,'session',None):
+            o.session=None
+            o.log=Frames()
+        self.refresh()
+
     def export_checks(self):
         session=self.selected()
         if not session:return
         header=['session','instance','J0_s',*['start_'+a for a in AXES],'L_s','X','Y','Z','RX','RY','RZ','J1_s',*['end_'+a for a in AXES],'result']
-        savecsv(self,'J-L-J.csv',header,[[session['name'],session['instance'],*r] for r in session['checks']])
+        savecsv(self,'J-L-J.csv',header,([session['name'],session['instance'],*session['checks'][i]] for i in range(len(session['checks']))))
     def export_raw(self):
         session=self.selected()
-        if session:savecsv(self,'COM4_raw.csv',['time_s',*[a+'_deg' for a in AXES]],[(t,*q) for t,q in session['data']])
+        if session:savecsv(self,'COM4_raw.csv',['time_s',*[a+'_deg' for a in AXES]],raw_rows(session['data']))
     def progress(self):
         o=self.owner;session=self.selected()
         live=bool(o.worker and session is o.session)
         self.query.setEnabled(live and o.verify.isEnabled() and not o.view.frozen and not o.worker.stop.is_set())
+        self.removeBtn.setEnabled(bool(session and not live))
         self.trace.setEnabled(bool(session and session['checks']))
         self.raw.setEnabled(bool(session and session['data']))
         self.report.setText(self.lastcheck if live else session.get('summary','尚未核对') if session else '选取只读记录可查看核对结果')
@@ -216,28 +244,38 @@ class Diagnostics(QWidget):
         self.progress()
         session=self.selected()
         data=session['data'] if session else self.owner.frames
-        if data:
-            t=data[-1][0];span=[10,30,math.inf][self.window.currentIndex()]
-            import bisect
-            data=data[bisect.bisect_left(data,t-span,key=lambda row:row[0]):]
-        self.csv.setEnabled(bool(data));self.snapshot=[]
+        self.csv.setEnabled(bool(data))
         if not data:
+            self.snapshot=[]
             self.graph.plot('',[],[]);self.table.clearContents();self.summary.setText('暂无数据');return
-        x=[r[0] for r in data];angles=[r[1] for r in data]
-        speeds=[None]+[[(b-a)/(x[k]-x[k-1]) for a,b in zip(angles[k-1],angles[k])] for k in range(1,len(x))]
-        self.snapshot=[(t,*q,*(v or ['']*6)) for t,q,v in zip(x,angles,speeds)]
-        exceeded=[]
-        for i,col in enumerate(zip(*angles)):
-            if min(col)<LIMITS[i][0] or max(col)>LIMITS[i][1]:exceeded.append(AXES[i])
-            put(self.table,i,[AXES[i],*[f'{a:.2f}' for a in [col[-1],min(col),max(col),col[-1]-col[0]]],f'{speeds[-1][i]:.2f}' if speeds[-1] else '—'])
-        speed=self.kind.currentIndex();idx=self.axis.currentIndex()
-        series=speeds[1:] if speed else angles;xx=x[speed:]
-        # Screen decimation does not affect statistics or CSV output.
+        values=matrix(data)
+        span=(10,30,math.inf)[self.window.currentIndex()]
+        start=int(np.searchsorted(values[:,0],values[-1,0]-span))
+        self.snapshot=Window(data,start)
+        x=values[start:,0]
+        angles=values[start:,1:]
+        gaps=np.diff(x)
+        speed=self.kind.currentIndex()
+        idx=self.axis.currentIndex()
         columns=[idx-1] if idx else list(range(6))
+        latest=(angles[-1]-angles[-2])/gaps[-1] if len(gaps) else None
+        exceeded=[]
+        lows,highs=angles.min(axis=0),angles.max(axis=0)
+        for i,(lo,hi) in enumerate(LIMITS):
+            if lows[i]<lo or highs[i]>hi:exceeded.append(AXES[i])
+            stats=(angles[-1,i],lows[i],highs[i],angles[-1,i]-angles[0,i])
+            put(self.table,i,[AXES[i],*[f'{a:.2f}' for a in stats],f'{latest[i]:.2f}' if latest is not None else '—'])
+        series=angles
+        if speed:
+            series=np.diff(angles,axis=0)
+            series/=gaps[:,None]
+        # Only the <=2000 display points survive a refresh. Do not retain
+        # views that pin the backing array while a serial reply is appended.
         pick=envelope_indices(series,columns)
-        self.graph.plot(self.kind.currentText(),[xx[k] for k in pick],[(AXES[i],[series[k][i] for k in pick],COLORS[i]) for i in columns])
+        xx=x[speed:][pick].tolist()
+        self.graph.plot(self.kind.currentText(),xx,[(AXES[i],series[pick,i].tolist(),COLORS[i]) for i in columns])
         dt=x[-1]-x[0]
-        detail=f'平均 {(len(x)-1)/dt:.2f} 帧/s   ·   最大间隔 {max(b-a for a,b in zip(x,x[1:])):.3f} s' if dt else '至少两帧才可计算速度'
+        detail=f'平均 {(len(x)-1)/dt:.2f} 帧/s   ·   最大间隔 {gaps.max():.3f} s' if dt else '至少两帧才可计算速度'
         if exceeded:detail+='   窗内越界 '+'、'.join(exceeded)
         alerts=violations(angles[-1]);detail+=('   末帧越界  '+'  '.join(alerts)) if alerts else ''
         self.summary.setText(f'{len(x)} 帧   ·   {dt:.2f} s   ·   '+detail+('   ·   曲线已抽样' if len(pick)<len(series) else ''))

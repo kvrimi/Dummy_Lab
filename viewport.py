@@ -2,6 +2,7 @@ from finish import rounded
 from economic import DIMENSIONS
 import ctypes as ct
 from pathlib import Path
+from functools import lru_cache
 import numpy as np
 from math import sin,cos,radians
 from PySide6.QtCore import Qt,QPointF,QRectF
@@ -22,13 +23,25 @@ def chain(q):
   m.append(m[-1]@transform(axis,a,pos))
  return np.array(m)
 def tip(q):return chain(q)[6]@transform(1,90,(DIMENSIONS[-1],0,0))
+@lru_cache(maxsize=1)
+def mesh():
+  """One immutable mesh, individual cameras and render layers per viewport."""
+  with np.load(ROOT/'robot.npz') as a:vertices=a['v'];indices=a['i']
+  for src,dst in [(0x03bcae,0xc7f348),(0x141f31,0x19161f),(0x263b52,0x322d40),(0x53667c,0x655977),(0xabb9cc,0xb9adc8),(0xe2e9f1,0xf7f4ff),(0xf9a230,0xc594ff)]:vertices[vertices[:,7]==src,7]=dst
+  vertices.flags.writeable=False
+  indices.flags.writeable=False
+  return vertices,indices
+
 class View(QWidget):
  def __init__(self):
   super().__init__();self.setMinimumSize(420,340)
-  with np.load(ROOT/'robot.npz') as a:self.v=a['v'];self.i=a['i']
-  for src,dst in [(0x03bcae,0xc7f348),(0x141f31,0x19161f),(0x263b52,0x322d40),(0x53667c,0x655977),(0xabb9cc,0xb9adc8),(0xe2e9f1,0xf7f4ff),(0xf9a230,0xc594ff)]:self.v[self.v[:,7]==src,7]=dst
+  self.v,self.i=mesh()
   self.source='离线';self.q=[0,0,90,0,0,0];self.ref=None;self.shell=True;self.guides=False;self.labels=True;self.grid=True
   self.drag=None;self._layers={};self.reset()
+ def hideEvent(self,event):
+  self._layers.clear()
+  self.drag=None
+  super().hideEvent(event)
  def reset(self,mode=0):
   self.az,self.el=[(.61,.35),(0,0),(1.5708,0),(0,1.57079)][mode];self.zoom=1;self.pan=QPointF();self.update()
  def mousePressEvent(self,e):self.drag=e.position()
@@ -57,13 +70,14 @@ class View(QWidget):
   def layer(q,ghost):
    mats=cam@chain(q)
    ss=1 if self.drag or self.moving or w*h>2000000 else 2
-   # Cache only the current and optional reference raster. Hover lighting
-   # repaints the backdrop without reprocessing the robot triangles.
+   # Drop an obsolete layer before allocating its replacement.
    key=(w,h,ss,self.shell,cam.tobytes(),tuple(q))
    cached=self._layers.get(ghost)
    if cached is not None and cached[0]==key:
     p.drawImage(self.rect(),cached[1])
     return mats
+   self._layers.pop(ghost,None)
+   del cached
    mat=np.ascontiguousarray(mats*ss,dtype='f')
    image=QImage(w*ss,h*ss,QImage.Format_ARGB32);image.fill(0)
    native(ct.addressof(ct.c_char.from_buffer(image.bits())),w*ss,h*ss,mat.ctypes.data,self.v.ctypes.data,len(self.v),self.i.ctypes.data,self.i.size,self.shell,ghost)

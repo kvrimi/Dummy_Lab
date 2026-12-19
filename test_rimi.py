@@ -1,4 +1,4 @@
-"""Qt 2.3 offline tests. No USB enumeration, connection or firmware access."""
+"""Qt 2.4 offline tests. No USB enumeration, connection or firmware access."""
 import os
 import time
 import tempfile
@@ -9,7 +9,7 @@ os.environ['QT_QPA_PLATFORM']='offscreen'
 import main
 import monitor
 import viewport
-from PySide6.QtCore import Qt, QPoint, QEvent
+from PySide6.QtCore import Qt, QPoint
 from PySide6.QtTest import QTest
 from workspace_pages import envelope_indices
 
@@ -23,40 +23,21 @@ w.resize(1060,700)
 w.show()
 a.processEvents()
 
-def tick_until_idle():
-    for _ in range(85):
-        if not w.light.timer.isActive():return
-        w.light.advance()
-    raise AssertionError('light did not settle')
-
 def check_hover():
     assert w.windowTitle().startswith('rimi') and len(w.windowIcon().availableSizes())>=6
     assert w.minimumSizeHint().width()<=1060 and w.minimumSizeHint().height()<=700
     view=w.view
     state=(tuple(view.q),view.az,view.el,view.zoom,view.pan)
-    w.light.reset()
+    assert not w.watch.isActive()
+    assert view.v is w.points.view.v and view.i is w.points.view.i
+    assert not view.v.flags.writeable and not view.i.flags.writeable
     original=view.grab().toImage()
     with patch.object(viewport,'native',wraps=viewport.native) as raster:
         QTest.mouseMove(view,QPoint(60,182))
-        tick_until_idle()
-        first=view.grab().toImage()
-        assert w.light.power==1 and first!=original
         QTest.mouseMove(view,QPoint(411,204))
-        first_x=w.light.point.x()
-        w.light.advance()
-        assert first_x<w.light.point.x()<w.light.target.x()
-        tick_until_idle()
-        assert view.grab().toImage()!=first and not raster.called
-        assert state==(tuple(view.q),view.az,view.el,view.zoom,view.pan)
-        QTest.mouseMove(w.ctrl[1][0],QPoint(20,10))
-        assert w.light.target.x()>.6
-        a.sendEvent(w,QEvent(QEvent.Leave))
-        tick_until_idle()
+        a.processEvents()
         assert view.grab().toImage()==original and not raster.called
-        w.glow.click()
-        QTest.mouseMove(view,QPoint(86,176))
-        assert not w.light.timer.isActive() and view.grab().toImage()==original
-        w.glow.click()
+        assert state==(tuple(view.q),view.az,view.el,view.zoom,view.pan)
         QTest.mousePress(view,Qt.LeftButton,pos=QPoint(80,80))
         QTest.mouseMove(view,QPoint(126,102))
         QTest.mouseRelease(view,Qt.LeftButton,pos=QPoint(126,102))
@@ -84,11 +65,10 @@ def check_hover():
     assert w.t>0 and w.view.q!=main.HOME
     for page in (1,2,3,0):
         w.tabs.setCurrentIndex(page)
-        w.light.follow(.62,.21)
-        w.light.advance()
+        if page:assert not view._layers
         assert not w.grab().isNull()
     w.hide()
-    assert not w.light.timer.isActive()
+    assert not view._layers and not w.points.view._layers
 
 def check_files():
     with tempfile.TemporaryDirectory() as tmp:

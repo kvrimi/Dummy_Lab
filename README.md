@@ -1,22 +1,23 @@
-# rimi 2.3
+# rimi 2.4
 
 rimi 是为 Dummy 六轴机械臂制作的 Windows 姿态工作台。支持三维姿态、点位编排、离线 DCE 与速度 PID 调参、曲线诊断和只读串口监视。
 
 [经济款核对与整改记录](docs/review-2.2.md) · [控制器核查与操作指南](docs/control.md) · [查看发布记录](https://github.com/kvrimi/HGLStudio-Qt/releases)
 
-![rimi 鼠标流光演示](docs/motion.webp)
+![rimi 2.4 姿态视图](docs/preview.png)
 
-[高清静态预览](docs/preview.png) · [2.3 代码复查记录](docs/review-2.3.md)
+[2.4 内存复查与测试](docs/review-2.4.md) · [2.3 代码复查记录](docs/review-2.3.md)
 
 ## 运行
 
 Windows x64 原生 PySide6 / Qt Widgets 桌面版。解压整个运行包，双击 rimi.exe。请保留同目录的 _internal 文件夹。无需安装 Python 或浏览器，无网页、无 HTTP 服务。
 
-## 2.3 界面与诊断
+## 2.4 内存优化
 
-- 左上角为手绘几何字标和关节图形。窗口与可执行文件统一使用 rimi，仓库地址和旧点位、调参 JSON 的格式标识保持兼容。
-- 在三维页下方勾选“流光”，移动鼠标可看到渐变高光和轻微视差。光影跟随指针减速，静止后暂停，移出窗口会淡回底色。取消勾选可立即恢复静态背景。
-- 调整了 CSV 解析、长记录的曲线显示、诊断导出与只读核对时序。原有轨迹、外壳、仿真和只读限制保留。
+- 保留 rimi 字标、静态渐变背景和三维视角交互。两个三维窗口共用一份只读模型，隐藏页面时释放图层缓存。
+- “曲线与诊断”按时间窗计算统计值，长记录绘图保留各轴极值。角度与时间保持双精度，CSV 导出逐行写入。
+- 已结束的会话和导入的记录可以通过“移除记录”释放内存。未导出数据在确认移除后会丢失。此操作不会删除原始文件，也不能移除正在监视的会话。
+- 保留已有点位、参数 JSON 格式与经济款串口协议。程序不自动丢弃历史记录，退出前请导出需要的记录。
 
 ## 经济款适配
 
@@ -65,7 +66,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe test_lab.py
 .\.venv\Scripts\python.exe test_review.py
 .\.venv\Scripts\python.exe test_rimi.py
-.\dist\2.3\rimi\rimi.exe
+.\.venv\Scripts\python.exe test_memory.py
+.\dist\2.4\rimi\rimi.exe
 ```
 
 - main.py、viewport.py 和 raster.cpp 分别负责 Qt 控件、关节层级及本地渲染。build.cmd 会重新编译 raster.dll 并打包。

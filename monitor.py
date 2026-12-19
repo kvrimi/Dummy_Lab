@@ -140,16 +140,19 @@ class Monitor(QThread):
                         self.check.clear()
                         self.deadline = start+GROUP_BUDGET
                     first,q = self.request(dev,'关节')
-                    self.frame.emit((first,q,None))
+                    frame = (first,q,None)
                     if checking:
                         self.phase = '核对位姿'
+                        self.frame.emit(frame)
                         self.wait_gap()
                         middle,p = self.request(dev,'核对位姿',True)
                         self.wait_gap()
                         last,end = self.request(dev,'复核关节')
-                        self.frame.emit((last,end,(q,p,first,middle)))
+                        frame = (last,end,(q,p,first,middle))
+                    # Publish the next timeout before notifying the GUI.
                     self.deadline = time.monotonic()+GAP+.45
                     self.phase = '轮询间隔'
+                    self.frame.emit(frame)
                     self.wait_gap()
                     self.guard()
         except InterruptedError:
