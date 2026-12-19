@@ -1,3 +1,5 @@
+from finish import rounded
+from economic import DIMENSIONS
 import ctypes as ct
 from pathlib import Path
 import numpy as np
@@ -14,16 +16,18 @@ def transform(axis,angle,offset):
  i=(axis+1)%3;k=(axis+2)%3;m[i,i]=m[k,k]=c;m[i,k]=-s;m[k,i]=s;m[:3,3]=offset
  return m
 def chain(q):
+ h,d,l,f,e,w=DIMENSIONS
  m=[np.eye(4)]
- for axis,a,pos in zip([2,1,1,0,1,0], [q[0],q[1],q[2]-90,*q[3:]],[(0,0,0),(35,0,134),(0,0,146),(0,0,52),(117,0,0),(0,0,0)]):
+ for axis,a,pos in zip([2,1,1,0,1,0], [q[0],q[1],q[2]-90,*q[3:]],[(0,0,0),(d,0,h),(0,0,l),(0,0,e),(f,0,0),(0,0,0)]):
   m.append(m[-1]@transform(axis,a,pos))
  return np.array(m)
-def tip(q):return chain(q)[6]@transform(1,90,(62.5,0,0))
+def tip(q):return chain(q)[6]@transform(1,90,(DIMENSIONS[-1],0,0))
 class View(QWidget):
  def __init__(self):
   super().__init__();self.setMinimumSize(420,340)
   with np.load(ROOT/'robot.npz') as a:self.v=a['v'];self.i=a['i']
-  self.q=[0,0,90,0,0,0];self.ref=None;self.shell=True;self.guides=False;self.labels=True;self.grid=True
+  for src,dst in [(0x03bcae,0xc7f348),(0x141f31,0x19161f),(0x263b52,0x322d40),(0x53667c,0x655977),(0xabb9cc,0xb9adc8),(0xe2e9f1,0xf7f4ff),(0xf9a230,0xc594ff)]:self.v[self.v[:,7]==src,7]=dst
+  self.source='离线';self.q=[0,0,90,0,0,0];self.ref=None;self.shell=True;self.guides=False;self.labels=True;self.grid=True
   self.drag=None;self.reset()
  def reset(self,mode=0):
   self.az,self.el=[(.61,.35),(0,0),(1.5708,0),(0,1.57079)][mode];self.zoom=1;self.pan=QPointF();self.update()
@@ -39,14 +43,14 @@ class View(QWidget):
   self.zoom=np.clip(self.zoom*1.13**(e.angleDelta().y()/120),.28,5);self.update()
  def paintEvent(self,e):
   w=self.width();h=self.height();p=QPainter(self);p.setRenderHint(QPainter.Antialiasing);p.setRenderHint(QPainter.SmoothPixmapTransform)
-  bg=QLinearGradient(0,0,0,h);bg.setColorAt(0,QColor('#f7fafc'));bg.setColorAt(1,QColor('#dce6ef'));p.fillRect(self.rect(),bg)
+  rounded(p,self.rect(),'stage',16)
   a,b=self.az,self.el;scale=min(w/585,h/466)*self.zoom
   cam=np.array([[cos(a),sin(a),0,0],[sin(a)*sin(b),-cos(a)*sin(b),-cos(b),0],[sin(a)*cos(b),-cos(a)*cos(b),sin(b),0]])*scale
   cam[:,3]=[w*.5+self.pan.x(),h*.5+self.pan.y(),0]-cam[:,:3]@[72,0,178]
   def pt(x):return QPointF(*x[:2])
   if self.grid:
    for i in range(-650,651,25):
-    p.setPen(QPen(QColor('#b1c6d6' if i==0 else '#d0dde8'),.9 if i%100==0 else .5))
+    p.setPen(QPen(QColor('#9388aa' if i==0 else '#427e7296'),.9 if i%100==0 else .5))
     for line in [([i,-650,0,1],[i,650,0,1]),([-650,i,0,1],[650,i,0,1])]:p.drawLine(*[pt(cam@x) for x in line])
   p.save();p.translate(pt(cam@[0,0,0,1]));p.scale(scale,scale*(.15+abs(sin(b))))
   shadow=QRadialGradient(12,0,107);shadow.setColorAt(0,QColor(10,40,65,85));shadow.setColorAt(1,QColor(20,52,80,0));p.setBrush(shadow);p.setPen(Qt.NoPen);p.drawEllipse(QPointF(12,0),107,107);p.restore()
@@ -78,9 +82,14 @@ class View(QWidget):
     center=anchor+QPointF(*offset)
     while any(abs(center.x()-x.x())<43 and abs(center.y()-x.y())<26 for x in prev):center-=QPointF(0,28)
     prev.append(center);r=QRectF(center.x()-16,center.y()-11,32,22)
-    p.setPen(QPen(QColor('#50667c'),1));p.drawLine(anchor,center);p.setPen(Qt.NoPen);p.setBrush(QColor('#1d3b54'));p.drawRoundedRect(r,6,6)
+    p.setPen(QPen(QColor('#534866'),1));p.drawLine(anchor,center);p.setPen(Qt.NoPen);p.setBrush(QColor('#242129'));p.drawRoundedRect(r,6,6)
     p.setPen(Qt.white);p.drawText(r,Qt.AlignCenter,'J'+str(i+1))
-  p.setPen(QColor('#526d84'));p.setFont(QFont('Microsoft YaHei UI',9));p.drawText(16,25,'HGL   /   STEP     ·     '+('装饰外壳' if self.shell else '原始外观'))
+  p.setPen(QColor('#554b69'));p.setFont(QFont('Microsoft YaHei UI',9));p.drawText(16,25,'HGL   /   STEP     ·     '+('装饰外壳' if self.shell else '原始外观'))
+  if self.source in ('主控缓存','历史帧','冻结','导入 CSV'):
+   text=self.source+'   /   未验证实物姿态'
+   r=QRectF(w-221,h-43,208,30)
+   p.setPen(Qt.NoPen);p.setBrush(QColor('#302535'));p.drawRoundedRect(r,12,12)
+   p.setPen(QColor('#f6eeff'));p.drawText(r,Qt.AlignCenter,text)
   if self.ref is not None:
    d=np.linalg.norm(tip(self.q)[:3,3]-tip(self.ref)[:3,3]);p.setPen(QColor('#a55700'));p.drawText(16,47,f'橙色参考   Δ XYZ  {d:.2f} mm')
   if self.frozen:p.fillRect(self.rect(),QColor(255,255,255,130));p.setPen(QColor('#a33c14'));p.drawText(self.rect(),Qt.AlignCenter,'画面已冻结   /   非实时')

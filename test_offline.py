@@ -13,7 +13,7 @@ a=main.app();w=main.Studio()
 assert w.view.q==main.HOME and w.worker is None
 w.grab()
 for i,(s,b) in enumerate(w.ctrl):
- b.setValue(20+i);assert w.view.q[i]==20+i
+ b.setValue(40+i);assert w.view.q[i]==40+i
  v=w.view.q.copy();values=[n.text() for n in w.values];t=main.tip(v)
  w.shell.click();w.grab()
  assert w.view.q==v and [n.text() for n in w.values]==values and main.np.array_equal(t,main.tip(v))
@@ -38,10 +38,14 @@ class Device:
  def __enter__(self):return self
  def __exit__(self,*args):calls.append('closed')
  def open(self):assert self.port=='COM4' and not self.dtr and not self.rts
- def write(self,v):calls.append(v)
- def read_until(self,*args):
+ def write(self,v):
+  calls.append(v)
+  self.buf=('ok '+' '.join(map(str,main.observed if v==b'#GETLPOS\n' else main.historic))+'\r\n').encode()
+  return len(v)
+ def read(self,n):
   if self.fail:return b''
-  return ('ok '+' '.join(map(str,main.observed if calls[-1]==b'#GETLPOS\n' else main.historic))+'\r\n').encode()
+  data,self.buf=self.buf[:n],self.buf[n:]
+  return data
 monitor.identity=lambda:True
 monitor.serial.Serial=Device
 w.begin(monitor.Monitor());until(lambda:w.last)
@@ -54,7 +58,7 @@ assert '0.0159' in w.diag.lastcheck
 Device.fail=True
 until(lambda:w.worker is None)
 assert not w.diag.query.isEnabled() and w.points.runBtn.isEnabled()
-assert w.view.frozen and w.ctrl[0][1].isEnabled()
+assert w.view.frozen and not w.ctrl[0][1].isEnabled()
 assert calls[-1]=='closed' and set(calls[:-1])=={b'#GETJPOS\n',b'#GETLPOS\n'}
 print('PASS',calls)
 w.close()

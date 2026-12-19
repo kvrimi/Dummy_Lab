@@ -1,7 +1,6 @@
 """Offline forward kinematics, no device I/O. Input: controller joint angles in degrees."""
 from math import radians,degrees,sin,cos,atan2,hypot,dist
-from struct import unpack_from,pack
-from pathlib import Path
+from economic import DIMENSIONS as candidate
 def fk(q,dimensions):
     h,d,l,f,e,w=dimensions
     R=[[1,0,0],[0,1,0],[0,0,1]]
@@ -19,5 +18,3 @@ def fk(q,dimensions):
     return p+list(map(degrees,abc))
 q=[.30,-78.31,180.12,1.46,-1.55,1.56]
 observed=[78.69,.36,179.39,163.83,79.31,163.81]
-v2=[109,35,146,115,52,72]
-candidate=[134,35,146,117,52,62.5]

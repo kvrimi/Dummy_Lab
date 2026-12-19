@@ -1,8 +1,8 @@
-# HGL Studio Qt 2.1
+# HGL Studio Qt 2.2
 
 Dummy 六轴机械臂的 Windows 姿态工作台。支持三维姿态、点位编排、离线 DCE 与速度 PID 调参、曲线诊断和只读串口监视。
 
-[控制器核查与操作指南](docs/control.md) · [查看发布记录](https://github.com/kvrimi/HGLStudio-Qt/releases)
+[经济款核对与整改记录](docs/review-2.2.md) · [控制器核查与操作指南](docs/control.md) · [查看发布记录](https://github.com/kvrimi/HGLStudio-Qt/releases)
 
 ![装饰外壳预览](docs/preview.png)
 
@@ -10,7 +10,14 @@ Dummy 六轴机械臂的 Windows 姿态工作台。支持三维姿态、点位�
 
 Windows x64 原生 PySide6 / Qt Widgets 桌面版。解压整个运行包，双击 HGLStudioQt.exe。请保留同目录的 _internal 文件夹。无需安装 Python 或浏览器，无网页、无 HTTP 服务。
 
-## 新增功能
+## 2.2 经济款
+
+- 按指定的 inverse3_v3 主控文件固定参数。连接时核对当前在场的 USB 接口，程序无法自动识别板上固件。只读监视没有停止电机的能力。
+- 缺轴可能仍返回六个角。每轴标明同初值、未知或越界，原始记录与仿真轨迹分开。只读数据、冻结帧、历史校验和导入轨迹不能直接采点。点击“仿真初值”恢复独立编辑。
+- “曲线与诊断”可导入原始 CSV，切换不同会话，导出完整记录和关节–位姿–关节三帧核对结果。单次读超时与整组核对超时分别计时。
+- 原生 Qt 界面使用浅紫工作区、渐变面板和深色导航。支持四页切换，机身与装饰件只调整显示配色。
+
+## 工作区
 
 - **点位编排**　复制姿态到 A–H，逐点编辑、排序、设置时间，保存 JSON 或生成离线轨迹。
 - **离线调参**　位置 DCE 与速度 PID 分开设置。先记录对照再调一项，观察模拟响应和限幅变化。参数示例不代表实机设置。
@@ -26,9 +33,9 @@ Windows x64 原生 PySide6 / Qt Widgets 桌面版。解压整个运行包，双�
 
 - 左下角“装饰外壳”默认打开，随时切换查看原始 STEP 外观。大臂电机罩、肘部罩、前臂饰板、腕部壳、底座盖和关节装饰都只用于上位机显示。未修改原始装配文件，未设计实体安装结构，也没有做碰撞、载荷或干涉验证。
 - 左键旋转，右键平移，滚轮缩放。打开“固件轴线”查看橙色运动链和青色转轴。“设为参考”冻结橙色模型，再调整模拟角或连接只读监视，屏幕显示两姿态末端距离。
-- 初始姿态 [0,0,90,0,0,0] 只用于展示。使用两份候选固件共有的几何常量 134、35、146、117、52、62.5 mm，沿用 1.1 版的轴心、方向、外观网格对齐及 15 mm 示意底脚。J1–J6 直接使用回读角，无额外取反、偏置或减速比换算。未核实现场固件版本和机械零位。
+- 初始姿态 [0,0,90,0,0,0] 只用于展示。使用经济款固件几何常量 134、35、146、117、52、62.5 mm，沿用 1.1 版的轴心、方向、外观网格对齐及 15 mm 示意底脚。J1–J6 直接使用回读角，无额外取反、偏置或减速比换算。未核实现场固件版本和机械零位。
 - 模型自检对照 501 组关节角，历史帧校验使用此前一组静态样本。通过仅证明计算相符，不能判断实物装配和轴向。
-- 可播放示例、记录关键帧、导入导出 CSV。每行首列为递增秒数或 ISO 时间，其后六列为角度，表头以 time 开头。示教帧间隔 2 秒，线性插值，无动力学、限速或碰撞检查。连接前请先导出要保留的轨迹，有反馈的采样结束后会替换当前轨迹。
+- 可播放示例、记录关键帧、导入导出 CSV。每行首列为递增秒数或 ISO 时间，其后六列为角度，表头以 time 开头。示教帧间隔 2 秒，线性插值，无动力学、限速或碰撞检查。断开监视后保留原轨迹。各次采样仅保留在内存中，退出前请导出。
 
 ## 只读监视
 
@@ -48,12 +55,13 @@ python -m venv .venv
 .\build.cmd
 .\.venv\Scripts\python.exe test_offline.py
 .\.venv\Scripts\python.exe test_lab.py
-.\dist\HGLStudioQt\HGLStudioQt.exe
+.\.venv\Scripts\python.exe test_review.py
+.\dist\2.2\HGLStudioQt\HGLStudioQt.exe
 ```
 
 - main.py、viewport.py 和 raster.cpp 分别负责 Qt 控件、关节层级及本地渲染。build.cmd 会重新编译 raster.dll 并打包。
 - monitor.py 只提供固定的两种查询。test_offline.py 使用模拟串口，不会打开设备。
-- robot.npz 是直接使用的渲染资源。可选运行 prepare.py 从 assets/step-mesh.json.gz 重新生成，输入是从装配体提取的网格。仓库不含原始 CAD、固件二进制和现场串口日志。历史校验仅保留一组数值样本。
+- robot.npz 是直接使用的渲染资源。可选运行 prepare.py 从 assets/step-mesh.json.gz 重新生成，输入是从装配体提取的网格。仓库不含原始 CAD、固件二进制和现场串口日志。测试仅含必要的静态样本和模拟数据。
 - 本项目为独立的本地适配，参考 [Dummy-Robot](https://github.com/peng-zhihui/Dummy-Robot) 的运动学思路。模型来自自备的 DummyHGL 装配体，未授予第三方素材的再分发许可。
 
 Qt、PySide6、Shiboken 为动态依赖，使用 LGPLv3 开源发行版。可替换 _internal 下的兼容库。对应上游源码见 https://download.qt.io/archive/qt/6.8/6.8.3/ 和 https://download.qt.io/official_releases/QtForPython/ 。相关许可见 licenses。

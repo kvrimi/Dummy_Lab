@@ -9,8 +9,9 @@ from PySide6.QtGui import QColor,QPainter,QPen,QPainterPath
 from control_lab import DEFAULT,FIELDS,simulate
 from reference_fk import fk,candidate
 from viewport import View
+from finish import Panel
 AXES=['J1','J2','J3','J4','J5','J6']
-COLORS=['#00897e','#3767ce','#d4721c','#8c54c7','#cc4466','#53758b']
+COLORS=['#06745f','#6840cb','#bb5616','#225cd6','#ae2b62','#564956']
 
 def lbl(text,name=''):
     w=QLabel(text);w.setObjectName(name);return w
@@ -18,16 +19,27 @@ def btn(name,callback,primary=False):
     w=QPushButton(name);w.setCursor(Qt.PointingHandCursor)
     if primary:w.setObjectName('primary')
     w.clicked.connect(lambda _:callback());return w
+class Combo(QComboBox):
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p=QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(QPen(QColor('#514562'),1.5))
+        x,y=self.width()-13,self.height()/2
+        p.drawLine(QPointF(x-4,y-2),QPointF(x,y+2))
+        p.drawLine(QPointF(x,y+2),QPointF(x+4,y-2))
+        p.end()
+
 def combo(items):
-    c=QComboBox();c.addItems(items);return c
+    c=Combo();c.addItems(items);return c
 def line(*items):
     l=QHBoxLayout();l.setSpacing(8)
     for i in items:
         if i is None:l.addStretch()
         else:l.addWidget(i)
     return l
-def card(layout,stretch=0):
-    f=QFrame();f.setObjectName('card');layout.addWidget(f,stretch)
+def card(layout,stretch=0,tint=False):
+    f=Panel('glass') if tint else QFrame();f.setObjectName('glass' if tint else 'card');layout.addWidget(f,stretch)
     l=QVBoxLayout(f);l.setContentsMargins(16,12,16,12);l.setSpacing(10);return l
 def wrap(text,style='muted'):
     l=lbl(text,style);l.setWordWrap(True);return l
@@ -68,15 +80,15 @@ class Graph(QWidget):
             left=78;w=self.width()-left-28;h=self.height()-66
             def X(t):return left+(t-a)*w/(b-a or 1)
             def Y(v):return 33+h*(high-v)/(high-low)
-            p.setPen(QColor('#18364c'));p.drawText(0,17,self.title)
+            p.setPen(QColor('#262332'));p.drawText(0,17,self.title)
             offset=self.width()-4
             for name,_,color in self.series[::-1]:
                 offset-=p.fontMetrics().horizontalAdvance(name)+26
                 p.setPen(QColor(color));p.drawText(offset,17,'● '+name)
             for j in range(5):
                 y=33+j*h/4
-                p.setPen(QColor('#dfe8ed'));p.drawLine(QPointF(left,y),QPointF(left+w,y))
-                p.setPen(QColor('#60798d'));p.drawText(QRectF(0,y-11,left-8,22),Qt.AlignRight|Qt.AlignVCenter,f'{high-j*(high-low)/4:.5g}')
+                p.setPen(QColor('#d5cfdf'));p.drawLine(QPointF(left,y),QPointF(left+w,y))
+                p.setPen(QColor('#61596c'));p.drawText(QRectF(0,y-11,left-8,22),Qt.AlignRight|Qt.AlignVCenter,f'{high-j*(high-low)/4:.5g}')
             for j in range(6):
                 x=left+j*w/5
                 p.drawText(QRectF(x-36,h+38,72,23),Qt.AlignCenter,f'{a+j*(b-a)/5:.2f}s')
@@ -92,20 +104,20 @@ class Graph(QWidget):
                 text=f'{self.x[i]:.3f}s  '+'    '.join(f'{s} {v[i]:.2f}' for s,v,_ in self.series)
                 width=p.fontMetrics().horizontalAdvance(text)+18
                 box=QRectF(max(0,min(x+6,self.width()-width)),36,width,26)
-                p.fillRect(box,QColor('#17384c'));p.setPen(Qt.white);p.drawText(box,Qt.AlignCenter,text)
+                p.fillRect(box,QColor('#262332'));p.setPen(Qt.white);p.drawText(box,Qt.AlignCenter,text)
         finally:p.end()
 
 class Lab(QWidget):
     def __init__(self):
         super().__init__();self.profiles=[DEFAULT.copy() for _ in AXES];self.refs=[None]*6
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.timeout.connect(self.refresh)
-        outer=QHBoxLayout(self);outer.setSpacing(14)
-        col=QVBoxLayout();outer.addLayout(col,3);left=card(col,1)
+        outer=QHBoxLayout(self);outer.setContentsMargins(16,0,16,16);outer.setSpacing(14)
+        col=QVBoxLayout();outer.addLayout(col,3);left=card(col,1,tint=True)
         self.axis=combo(AXES);self.mode=combo(['位置 DCE','速度 PID'])
         left.addLayout(line(lbl('离线调参','heading'),None,self.axis,self.mode))
         self.fields={};self.labels={}
         scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setFrameShape(QFrame.NoFrame)
-        body=QWidget();body.setStyleSheet('background-color:white');form=QFormLayout(body)
+        body=QWidget();body.setObjectName('fields');form=QFormLayout(body)
         form.setContentsMargins(1,5,10,5);form.setVerticalSpacing(9);form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         for key,(name,lo,hi) in FIELDS.items():
             n=QSpinBox();n.setButtonSymbols(QSpinBox.NoButtons);n.setRange(lo,hi);n.setKeyboardTracking(False);n.setValue(DEFAULT[key])
@@ -114,7 +126,7 @@ class Lab(QWidget):
             form.addRow(self.labels[key],n)
         scroll.setWidget(body);left.addWidget(scroll,1);self.form=form
         left.addLayout(line(btn('恢复本轴示例',self.reset),None,btn('载入方案',self.load),btn('保存六轴',self.save,True)))
-        left.addWidget(wrap('仅保存本地 JSON。初值来自参考代码和示例工况，未读取电机参数。','note'))
+        left.addWidget(wrap('仅保存本地 JSON。参数均为参考示例，未读取电机。','note'))
         col=QVBoxLayout();outer.addLayout(col,7)
         top=card(col,1)
         self.title=lbl('','heading');self.compare=btn('记录对照',self.capture)
@@ -137,7 +149,7 @@ class Lab(QWidget):
     def reloadInfo(self):
         speed=self.mode.currentIndex()
         self.desc.setText('速度误差进入比例、积分和差分项。参考斜坡按加速度增长。' if speed else '位置误差进入 Kp、Ki，速度误差进入 Kd、Kv。Kv 与 Ki 一起累积。')
-        self.info.setText('仿真采用 20 kHz 参考控制周期和简化惯量模型。横轴为秒，计数为电机内部单位。曲线不能预测真机稳定性或安全电流。'+(' 未确认速度 PID 的串口调参接口。' if speed else ' 两个候选主控版本对 Kv 的支持不同。'))
+        self.info.setText('仿真采用 20 kHz 参考控制周期和简化惯量模型。横轴为秒，计数为电机内部单位。曲线不能预测真机稳定性或安全电流。'+(' 未确认速度 PID 的串口调参接口。' if speed else ' 经济款未确认 Kv 设置接口，仅作参考仿真。'))
     def refresh(self):
         self.timer.stop();j=self.key();speed=bool(self.mode.currentIndex())
         self.title.setText(f'J{j+1}   /   '+self.mode.currentText()+'   ·   离线实验')
@@ -180,7 +192,7 @@ class Lab(QWidget):
 def save_json(parent,name,data):
     path=QFileDialog.getSaveFileName(parent,'保存到本地','HGL_'+name+'.json','JSON (*.json)')[0]
     if not path:return
-    try:Path(path).write_text(json.dumps({'format':'HGL-'+name+'-1','data':data},ensure_ascii=False,indent=2),encoding='utf8')
+    try:Path(path).write_text(json.dumps({'format':'HGL-'+name+('-2' if name=='points' else '-1'),'data':data},ensure_ascii=False,indent=2),encoding='utf8')
     except OSError as e:QMessageBox.warning(parent,'保存失败',str(e))
 def read_json(parent,name):
     path=QFileDialog.getOpenFileName(parent,'载入本地文件','','JSON (*.json)')[0]
@@ -188,7 +200,9 @@ def read_json(parent,name):
     try:
         if Path(path).stat().st_size>1000000:raise ValueError()
         obj=json.loads(Path(path).read_text(encoding='utf-8-sig'))
-        if obj['format']!='HGL-'+name+'-1' or obj['data'] is None:raise ValueError()
+        if obj['format']=='HGL-points-2' and name=='points':
+            if not isinstance(obj['data'],dict):raise ValueError()
+        elif obj['format']!='HGL-'+name+'-1' or obj['data'] is None:raise ValueError()
         return obj['data']
     except (OSError,ValueError,KeyError,TypeError,RecursionError):
         QMessageBox.warning(parent,'载入失败','文件无效或不是当前页的方案。')
