@@ -1,0 +1,33 @@
+QWidget{color:#1b344a;font-family:"Microsoft YaHei UI";font-size:13px}
+Studio{background:#edf2f6}
+QFrame#header{background:#12283d}
+QFrame#card{border:1px solid #d3dee7;border-radius:13px;background:#fff}
+QFrame#val{border-radius:8px;background:#eff5f9}
+QLabel{background:transparent}
+QLabel#brand{font-size:22px;font-weight:bold;color:white}
+QLabel#subtitle{color:#b9cddd}
+QLabel#status{color:#6ae2cd;font-weight:bold}
+QLabel#heading{font-size:16px;font-weight:bold}
+QLabel#muted{font-size:12px;color:#5d7489}
+QLabel#number{font: bold 19px "Consolas"}
+QLabel#joint{font:bold 17px "Consolas";min-width:24px}
+QLabel#note{background:#fff6e4;color:#81511d;border:1px solid #f0dfbc;border-radius:10px;padding:11px}
+QLabel#result{color:#007a73;min-height:22px}
+QPushButton{background:#fff;border-radius:6px;border:1px solid #cfdae4;padding:6px 11px;color:#264761}
+QPushButton:hover{border-color:#04988e;color:#00786e;background:#effcf9}
+QPushButton:pressed{background:#ddf3ef}
+QPushButton#primary{background:#00887e;color:#fff;border-color:#00887e;font-weight:bold;padding:6px 16px}
+QPushButton#primary:hover{background:#007069}
+QPushButton:disabled,QPushButton#primary:disabled{background:#e6edf3;color:#8797a7;border-color:#e0e9ef}
+QSlider:horizontal{height:24px}
+QSlider::groove:horizontal{height:5px;background:#dbe5ec;border-radius:2px}
+QSlider::sub-page:horizontal{background:#04968a;border-radius:2px}
+QSlider::handle:horizontal{background:#00887e;width:15px;margin:-5px 0;border-radius:7px}
+QSlider::handle:horizontal:hover{background:#17b9a6}
+QSlider::handle:horizontal:disabled,QSlider::sub-page:horizontal:disabled{background:#8aa5b5}
+QDoubleSpinBox{padding:5px 7px;border:1px solid #d3dfe8;background:#f8fafc;border-radius:6px;font:16px "Consolas"}
+QDoubleSpinBox:focus{border-color:#00887e}
+QCheckBox{spacing:5px;color:#405c71}
+QCheckBox::indicator{height:13px;width:13px;border-radius:4px;border:1px solid #bbcbd6;background:white}
+QCheckBox::indicator:checked{background:#00887e;border:2px solid #b8e6e0;width:11px;height:11px}
+
