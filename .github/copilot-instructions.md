@@ -5,4 +5,5 @@
 - **项目结构**：主线上位机位于 `studio/HGLStudio-Qt/`（`PySide6` + `raster.cpp`）；经济款 `inverse3_v3` 主控源码位于 `studio/HGLStudio-Qt/firmware/inverse3-v3/`；历史实验、抓包、审计与验证归档于 `research_timeline/YYYY-MM-DD_主题/`。
 - **硬件安全红线**：`COM4`、`115200 8N1`、关闭 `DTR/RTS`。实机静止 J2 读数为 `-75°`（与 V2 / `auk` 参考源码 `-73°` 不同），且固件 `STOP` 未直接广播电机失能。未完成实机核验前，禁止生成或执行向实机下发未经验证运动/使能/写参数指令的代码，保持只读与离线模拟验证；不要在上位机额外翻转 J3 / J5 符号。
 - **版本与提交**：开工前 `git pull`；新任务建议使用 `feat/<作者>-<主题>` 或 `fix/<作者>-<主题>` 分支；提交前缀使用 `[Copilot] ...`（多人协作可写 `[<姓名>/Copilot] ...`）；不要创建 `.zip` 备份或平行版本文件夹，也不要强制提交 `.gitignore` 忽略的文件（`.exe`、`.dll`、`.npz`、`.zip`、`build/`、`dist/`）。
-- **收尾同步**：完成独立任务后，同步更新 `ITERATION_LOG.md` 与 `HANDOFF.md`，并在 `studio/HGLStudio-Qt/` 下运行离线测试（`test_offline.py`、`test_lab.py`、`test_review.py`、`test_rimi.py`、`test_memory.py`）确认未破坏现有逻辑。
+- **rimi 2.6**：只读监视与操控模式互斥，操控模式仅离线模拟。保留实机控制指令锁定，模拟急停无法停止实机。
+- **收尾同步**：完成独立任务后，同步更新 `ITERATION_LOG.md` 与 `HANDOFF.md`。按 `AGENTS.md` 使用 `studio/HGLStudio-Qt/.venv` 运行六项离线回归（`test_offline.py`、`test_lab.py`、`test_review.py`、`test_rimi.py`、`test_memory.py`、`test_dual_mode.py`）。

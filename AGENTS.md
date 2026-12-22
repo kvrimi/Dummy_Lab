@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓库（`Dummy_Lab`）是 **Dummy 六轴机械臂（经济款 `inverse3_v3` 主控）** 的统一研发仓库，包含原生桌面端上位机 `studio/HGLStudio-Qt/`（`rimi 2.4`）、可复现构建并带中文注释的主控固件 `studio/HGLStudio-Qt/firmware/inverse3-v3/` 以及按时间线归档的研发与验证记录 `research_timeline/`。
+本仓库（`Dummy_Lab`）是 **Dummy 六轴机械臂（经济款 `inverse3_v3` 主控）** 的统一研发仓库，包含原生桌面端上位机 `studio/HGLStudio-Qt/`（`rimi 2.6`）、可复现构建并带中文注释的主控固件 `studio/HGLStudio-Qt/firmware/inverse3-v3/` 以及按时间线归档的研发与验证记录 `research_timeline/`。
 
 ## 1. 开始任务前必读
 
@@ -10,6 +10,7 @@
 
 ## 2. 硬件基准与安全红线（必须严格遵守）
 
+- **双模式边界**：默认只读模式只允许 `#GETJPOS` / `#GETLPOS`。无论是否连接，关节、点位、轨迹编辑与 DCE / PID 调参只允许在操控模式下进行。操控模式仅限离线模拟，与只读监视互斥。保留实机控制指令锁定，界面急停仅作用于模拟器。
 - **串口参数**：`COM4`、`115200 8N1`、关闭 `DTR` / `RTS`；USB 标识 `VID 1209 / PID 0D32 / MI_00`。
 - **几何常量（mm）**：`L_BASE=134`、`D_BASE=35`、`L_ARM=146`、`L_FOREARM=117`、`D_ELBOW=52`、`L_WRIST=62.5`。
 - **六轴风险提示**：实机静止姿态 J2 读数为 `-75°`（与 V2 / `auk` 参考源码 `-73°` 不同）；且固件 `STOP` 入口未直接广播电机失能。
@@ -32,14 +33,15 @@
 
 ## 4. 常用验证命令
 
-上位机离线回归测试（位于 `studio/HGLStudio-Qt/`，使用模拟串口，不打开真实设备）：
+先按 [README.md](README.md) 在 `studio/HGLStudio-Qt/` 下用 Python 3.12 建立独立 `.venv` 并准备本地资源。启动、打包和测试均使用该环境，不依赖历史归档。在此目录下执行六项离线回归，使用模拟串口或禁用设备访问。
 
 ```powershell
-.\.venv\Scripts\python.exe test_offline.py
-.\.venv\Scripts\python.exe test_lab.py
-.\.venv\Scripts\python.exe test_review.py
-.\.venv\Scripts\python.exe test_rimi.py
-.\.venv\Scripts\python.exe test_memory.py
+.\.venv\Scripts\python.exe -E -s test_offline.py
+.\.venv\Scripts\python.exe -E -s test_lab.py
+.\.venv\Scripts\python.exe -E -s test_review.py
+.\.venv\Scripts\python.exe -E -s test_rimi.py
+.\.venv\Scripts\python.exe -E -s test_memory.py
+.\.venv\Scripts\python.exe -E -s test_dual_mode.py
 ```
 
-如本地缺少 `robot.npz`，可运行 `.\.venv\Scripts\python.exe prepare.py` 从已提交的 `assets/step-mesh.json.gz` 重新生成。
+如本地缺少 `robot.npz`，可运行 `.\.venv\Scripts\python.exe -E -s prepare.py` 从已提交的 `assets/step-mesh.json.gz` 重新生成。`run.cmd` 启动源码版，`build.cmd` 打包到 `dist\2.6\rimi\`。
