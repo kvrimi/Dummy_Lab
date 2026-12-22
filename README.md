@@ -4,6 +4,10 @@ rimi 是为 Dummy 六轴机械臂制作的 Windows 姿态工作台。支持三�
 
 [经济款核对与整改记录](docs/review-2.2.md) · [控制器核查与操作指南](docs/control.md) · [查看发布记录](https://github.com/kvrimi/HGLStudio-Qt/releases)
 
+[经济款 inverse3_v3 主控源码与中文注释](firmware/inverse3-v3/) · [对比 auk 的代码改动](firmware/inverse3-v3/核心差异.diff) · [构建校验记录](firmware/inverse3-v3/校验记录.txt)
+
+主控工程独立构建，沿用[固件许可证](firmware/inverse3-v3/LICENSE)。重建镜像与资料包中的参考 BIN 逐字节一致，未进行实机验证。运行上位机无需编译或烧录固件。
+
 ![rimi 2.4 姿态视图](docs/preview.png)
 
 [2.4 内存复查与测试](docs/review-2.4.md) · [2.3 代码复查记录](docs/review-2.3.md)
