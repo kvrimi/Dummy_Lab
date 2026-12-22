@@ -35,6 +35,7 @@
 ## 3. 当前待办与交接指令
 
 - [x] **主线代码与历史记录归档**：已将 `HGLStudio-Qt` 迁入 `studio/HGLStudio-Qt/`（排除 `build/`、`dist/`、`__pycache__/`、`*.log`），并将 2026-09-20 至 2026-12-22 的研究/调试/审计记录按时间顺序整理至 `research_timeline/`。
+- [x] **双模式上位机架构（离线安全模拟，`feat/dual-mode`）**：已在 `studio/HGLStudio-Qt/` 实现 `rimi 2.6`「只读模式 / 操控模式」双模式切换、安全控制栏（使能/失能/急停/解急停）、`MoveJ` / `MoveL`（DLS 逆解）模拟执行、指令预览与 A–H 点位模拟执行；实机 TX 保持硬锁，6 项离线回归测试全绿。
 - [ ] **下一步（Antigravity / GPT Codex）**：
-  - 在 `studio/HGLStudio-Qt/` 下基于新分支（`feat/...`、`fix/...`）开展后续 `2.5+` 迭代，不再在 `GPT Dummy data` 根目录生成新版本或 `.zip` 备份。
+  - 审阅并验证 `feat/dual-mode` 分支后合入 `main`；后续如需开放实机操控，必须先在独立固件分支修复 [检查报告.md](research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/Rimi-2.4-Audit/检查报告.md) 第 5 节的 4 个 P0 阻断项并完成台架实测核验。
   - 若需运行上位机或测试，注意 `.gitignore` 已忽略 `*.dll` 与 `*.npz`（本地已保留 `raster.dll` 与 `robot.npz` 供直接运行；如缺失可运行 `prepare.py` / 重新编译 `raster.cpp`）。
