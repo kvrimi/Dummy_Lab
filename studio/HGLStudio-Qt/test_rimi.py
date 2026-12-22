@@ -9,6 +9,7 @@ os.environ['QT_QPA_PLATFORM']='offscreen'
 import main
 import monitor
 import viewport
+from economic import INIT
 from PySide6.QtCore import Qt, QPoint
 from PySide6.QtTest import QTest
 from workspace_pages import envelope_indices
@@ -22,6 +23,46 @@ w=main.Studio()
 w.resize(1060,700)
 w.show()
 a.processEvents()
+
+def check_mount_axes():
+    np=main.np
+    # Check relative rotations in each link's own frame, including J6 roll
+    # which cannot be detected by comparing only the position of the tool.
+    initial=viewport.chain(INIT)
+    np.testing.assert_array_equal(viewport.chain(INIT,mounted=True),initial)
+    for base in (INIT,[25,-67,169,18,-12,350]):
+        before=viewport.chain(base,mounted=True)
+        for i,(axis,sign) in enumerate([(2,1),(1,-1),(1,-1),(0,1),(1,-1),(0,-1)]):
+            for travel in (-7,7):
+                q=list(base)
+                q[i]+=travel
+                after=viewport.chain(q,mounted=True)
+                np.testing.assert_array_equal(after[:i+1],before[:i+1])
+                delta=np.linalg.inv(before[i+1])@after[i+1]
+                expected=viewport.transform(axis,sign*travel,(0,0,0))
+                np.testing.assert_allclose(delta,expected,atol=1e-10)
+                # Every downstream link inherits exactly that rigid rotation.
+                motion=after[i+1]@np.linalg.inv(before[i+1])
+                np.testing.assert_allclose(after[i+1:],motion@before[i+1:],atol=1e-10)
+
+    q=[12,-80,184,9,-16,31]
+    w.display(q,'主控缓存')
+    a.processEvents()
+    assert w.mount.isVisible() and w.mount.isChecked()
+    assert w.minimumSizeHint().width()<=1060 and w.minimumSizeHint().height()<=700
+    expected=viewport.chain([12,-70,176,9,16,-31])
+    np.testing.assert_allclose(w.view.model_frames(),expected)
+    w.reference()
+    mounted=w.view.grab().toImage()
+    w.mount.click()
+    np.testing.assert_array_equal(w.view.ref,expected)
+    np.testing.assert_array_equal(w.view.model_frames(),viewport.chain(q))
+    assert w.view.grab().toImage()!=mounted
+    w.mount.click()
+    assert w.view.grab().toImage()==mounted
+    w.reference()
+    w.display(main.HOME,'示意姿态')
+    assert w.mount.isHidden() and not w.view.mounted
 
 def check_hover():
     assert w.windowTitle().startswith('rimi') and len(w.windowIcon().availableSizes())>=6
@@ -136,10 +177,11 @@ def check_monitor():
     assert w.worker is None and w.frames is prev
 
 try:
+    check_mount_axes()
     check_hover()
     check_files()
     check_peaks()
     check_monitor()
 finally:
     w.close()
-print('PASS rimi brand, mouse, cache, playback, CSV order, peaks, monitor isolation')
+print('PASS six mount axes, reference, rimi brand, mouse, cache, playback, CSV order, peaks, monitor isolation')
