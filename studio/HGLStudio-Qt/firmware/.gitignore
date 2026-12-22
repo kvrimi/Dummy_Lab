@@ -1,0 +1,11 @@
+# 本地交叉编译产物
+cmake-build-*/
+build*/
+CMakeFiles/
+CMakeCache.txt
+*.elf
+*.hex
+*.o
+*.obj
+*.map
+*.bin

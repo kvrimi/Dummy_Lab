@@ -1,0 +1,4 @@
+d757f546fa3a52c8422f104717e8a0e6bea343ca50d0552bfc644129f6e6341d    340392  ..\..\Dummy资料\木子\dummy-for-classmates-version-master\dummy-for-classmates-version-master\Core-STM32F4-fw_RTX_30v2.bin
+328c7b8abb804ebda68aa04f7814252bba762efd352599b33b34213b74b155d0     68468  ..\..\Dummy资料\木子\dummy-for-classmates-version-master\dummy-for-classmates-version-master\Ctrl-Step-STM32-fw2.bin
+488e3282b543ed72c6a0604a16014183c3b7aa94c2ec6ba6d85901e60cb0f8db    337816  ..\..\Dummy资料\木子\dummy-for-classmates-version-master\dummy-for-classmates-version-master\经济款固件\Core-STM32F4-fw_inverse3_v3.bin
+234832e93fe9ab4fb03592801646a50c94fe0d6093fe850a43ceef16f13ffed3    332932  ..\..\Dummy资料\Dummy-Robot-main\Dummy-Robot-main\2.Firmware\_Released HEX\Ctrl-Step-Driver-STM32F1-fw.hex

@@ -1,0 +1,13 @@
+1  Startup cache
+ok 0.00 -75.00 180.00 0.00 0.00 0.00
+2  Only J1 has supplied feedback
+ok -0.59 -75.00 180.00 0.00 0.00 0.00
+ok 80.81 -0.83 175.56 180.00 75.00 179.41
+   seen (lesson only): 100000
+3  J3 and J5 both report -0.25 turns
+ok -0.59 -75.00 178.20 0.00 1.80 0.00
+ok 80.12 -0.83 179.52 180.00 75.00 179.41
+4  Historic frame: calculated, then observed
+ok 78.69 0.37 179.40 163.81 79.31 163.80
+ok 78.69 0.36 179.39 163.83 79.31 163.81
+PASS  All examples are offline.

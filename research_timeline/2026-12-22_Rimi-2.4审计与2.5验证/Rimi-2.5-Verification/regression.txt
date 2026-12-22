@@ -1,0 +1,17 @@
+test_offline.py
+501 组正解对照通过   ·   最大位置差 2.24e-13 mm   /   仅验证模型
+PASS [b'#GETJPOS\n', b'#GETLPOS\n', b'#GETJPOS\n', b'#GETJPOS\n', b'#GETLPOS\n', b'#GETJPOS\n', b'#GETJPOS\n', 'closed']
+exit=0
+test_lab.py
+PASS controller, limits, plots, profiles, points, interpolation, diagnostics, export and offline isolation
+exit=0
+test_review.py
+540ms replies, J-L-J elapsed from first TX >= 2.1 s
+PASS identity, stale data, timing, dropped axes, limits, CSV, point metadata, audit, disconnect and reconnect
+exit=0
+test_rimi.py
+PASS rimi brand, mouse, cache, playback, CSV order, peaks, monitor isolation
+exit=0
+test_memory.py
+PASS 50k rows, append, peak envelope, streaming exports and release
+exit=0
