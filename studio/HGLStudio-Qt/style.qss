@@ -9,7 +9,7 @@ QLabel#heading { font-size:17px; font-weight:bold; }
 QLabel#deck { font-size:19px; font-weight:bold; background:rgba(247,241,255,217);padding:6px 11px;border-radius:13px; }
 QLabel#muted { font-size:12px; color:#554d65; }
 QLabel#axis { font-size:12px; min-width:36px; color:#392d49; }
-QLabel#hint { font-size:12px; color:#542c4a;min-height:25px; }
+QLabel#hint { font-size:12px; color:#542c4a;min-height:20px; }
 QLabel#number { font: bold 21px "Consolas"; }
 QLabel#joint { font:bold 18px "Consolas";min-width:23px; }
 QLabel#note { background:#39363f; color:#ece6f5;border-radius:15px;padding:10px 14px; }
@@ -50,6 +50,17 @@ QScrollBar::handle:vertical { background:#aca4bf; border-radius:4px; min-height:
 QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical { height:0; }
 
 /* Dual-mode switcher & offline control safety deck */
+QPushButton#posePreset { background:#f1edf7; }
+QPushButton#posePreset:hover { background:#ffffff; }
+QStackedWidget#motionControls { background:#f0edf7; border-radius:12px; }
+QStackedWidget#motionControls QDoubleSpinBox { background:#ffffff; border-color:#b3a9c5; padding:1px 5px; border-radius:7px; }
+QStackedWidget#motionControls QDoubleSpinBox:focus { border-color:#704597; }
+QStackedWidget#motionControls QPushButton { background:#ded7ed; padding:3px 5px; border-radius:8px; }
+QStackedWidget#motionControls QPushButton:hover { background:#cec2e4; }
+QStackedWidget#motionControls QPushButton#primary { background:#242227; padding:4px 5px; }
+QStackedWidget#motionControls QPushButton#primary:hover { background:#4d3b67; }
+QStackedWidget#motionControls QPushButton#primary:disabled { background:#dedbe6; color:#575163; }
+QFrame#safetyDeck QPushButton:disabled { background:#f1edf7; color:#575163; border-color:#c4bcd1; }
 QPushButton#modeBtn { background:#35333c; color:#cfc9da; border:1px solid #4c4855; border-radius:14px; padding:5px 12px; font-weight:bold; }
 QPushButton#modeBtn:hover { background:#474351; color:#ffffff; }
 QPushButton#modeBtn:checked { background:#deff81; color:#1f1d24; border-color:#deff81; }
@@ -57,7 +68,7 @@ QPushButton#subModeBtn { background:rgba(255,255,255,110); color:#3a2f4d; border
 QPushButton#subModeBtn:checked { background:#3d2d57; color:#ffffff; border-color:#3d2d57; }
 QFrame#safetyDeck { background:#dfd7ef; border:1px solid #c5b7e0; border-radius:12px; }
 QLabel#lockBadge { background:#3f2d56; color:#f4ecff; border-radius:8px; padding:2px 7px; font-size:11px; font-weight:bold; }
-QLabel#cmdPreview { background:#2a2631; color:#cfe891; border-radius:8px; padding:4px 8px; font:11px "Consolas"; }
+QLabel#cmdPreview { background:#2a2631; color:#cfe891; border-radius:8px; padding:2px 8px; font:11px "Consolas"; }
 QPushButton#enableBtn { background:#2f6f47; color:#ffffff; border-color:#2f6f47; font-weight:bold; padding:4px 9px; border-radius:10px; }
 QPushButton#enableBtn:hover { background:#388656; }
 QPushButton#disableBtn { background:#595363; color:#ffffff; border-color:#595363; font-weight:bold; padding:4px 9px; border-radius:10px; }
