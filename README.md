@@ -15,5 +15,6 @@ Antigravity Dummy data/
 
 ## 上一级关联目录说明（只读参考 / 历史归档）
 
-- `../Dummy资料/`：开源参考硬件、固件、3D 模型与文档
-- `../GPT Dummy data/`：2026-12-22 之前的历史研发目录（只读参考，建议后续将其中 `.zip` 归档或迁入本仓库）
+- `../Dummy_Archive_只读资料/Dummy资料/`：开源参考硬件、固件、3D 模型与文档
+- `../Dummy_Archive_只读资料/GPT Dummy data/`：2026-12-22 之前的历史研发目录（只读归档）
+- `../Dummy_Archive_只读资料/CP210x_Universal_Windows_Driver/` 与 `Dummy复现.xmind`：串口驱动与复现思维导图
