@@ -1,0 +1,189 @@
+"""Offline dual-mode & safety interlock tests. No serial or hardware access."""
+import math
+import os
+import sys
+import time
+from unittest.mock import patch
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+from control_sim import (
+    MODE_READONLY,
+    MODE_CONTROL,
+    ControlSimulator,
+    HardwareTxLockedError,
+    plan_move_j,
+    solve_ik_dls,
+)
+from economic import HOME, INIT, RATIO
+from reference_fk import fk, candidate
+
+
+def test_planner_safety():
+    # 1. Zero displacement must NOT produce NaN (fixes P0 MoveJ 0/0 bug)
+    z = plan_move_j(HOME, HOME, speed_pct=80)
+    assert z.ok and z.noop and z.duration_s == 0.0
+    assert all(math.isfinite(s) and s == 0.0 for s in z.motor_speeds_rps)
+
+    # 2. Combined J1 + J6 move scales by motor-side revolutions (no 25x J1 amplification)
+    p = plan_move_j([0, 0, 90, 0, 0, 0], [1, 0, 90, 0, 0, 2], speed_pct=50)
+    assert p.ok and not p.noop
+    assert p.motor_speeds_rps[0] > p.motor_speeds_rps[5]
+    assert math.isclose(p.motor_speeds_rps[0] / p.motor_speeds_rps[5], (1 * RATIO[0]) / (2 * RATIO[5]), rel_tol=1e-6)
+    assert max(p.motor_speeds_rps) <= 1.5 * 0.5 + 1e-9
+
+    # 3. Out-of-limits & NaN rejected
+    assert not plan_move_j(HOME, [171, 0, 90, 0, 0, 0]).ok
+    assert not plan_move_j(HOME, [float('nan'), 0, 90, 0, 0, 0]).ok
+    assert not plan_move_j(HOME, [0, -76, 180, 0, 0, 0]).ok
+
+
+def test_ik_roundtrip():
+    seeds = [
+        [0, 0, 90, 0, 0, 0],
+        [20, -10, 80, 15, -20, 10],
+        [-30, 15, 110, -25, 30, -40],
+    ]
+    for q_true in seeds:
+        target = fk(q_true, candidate)
+        seed = [x + 2.0 if i < 5 else x - 2.0 for i, x in enumerate(q_true)]
+        ok, q_sol, pos_err, rot_err, msg = solve_ik_dls(target, seed)
+        assert ok, f'IK failed for {q_true}: {msg}'
+        assert pos_err < 0.5 and rot_err < 1.0, (pos_err, rot_err)
+
+    # Unreachable far target rejected
+    ok, _, _, _, _ = solve_ik_dls([900, 900, 900, 0, 0, 0], HOME)
+    assert not ok
+
+
+def test_safety_interlocks():
+    sim = ControlSimulator(INIT)
+    assert not sim.enabled and not sim.estop and sim.real_tx_locked
+
+    # Hardware TX always hard-locked
+    try:
+        sim.guard_hardware_tx()
+        raise AssertionError('expected HardwareTxLockedError')
+    except HardwareTxLockedError:
+        pass
+
+    # Cannot move while disabled
+    assert not sim.prepare_move_j(INIT, HOME).ok
+
+    # Enable aligns target_q to current pose (prevents P0 startup jump)
+    custom = [10.0, -20.0, 100.0, 5.0, -10.0, 15.0]
+    ok, _ = sim.enable(custom)
+    assert ok and sim.enabled and sim.target_q == custom
+
+    # Safe MoveJ allowed when enabled
+    plan = sim.prepare_move_j(custom, HOME)
+    assert plan.ok and not plan.noop and sim.target_q == HOME
+
+    # E-stop latches, disarms, aligns target to current pose (never resends stale target)
+    mid = [5.0, -10.0, 95.0, 2.0, -5.0, 7.0]
+    sim.emergency_stop(mid)
+    assert sim.estop and not sim.enabled and sim.target_q == mid
+    assert not sim.enable(mid)[0]
+    assert not sim.prepare_move_j(mid, HOME).ok
+    assert not sim.prepare_move_l(mid, fk(HOME, candidate))[0]
+
+    # Explicit reset clears E-stop latch but keeps disarmed
+    sim.reset_estop()
+    assert not sim.estop and not sim.enabled
+    assert not sim.prepare_move_j(mid, HOME).ok
+
+
+def test_qt_dual_mode():
+    try:
+        import main
+        import monitor
+        from PySide6.QtTest import QTest
+    except ModuleNotFoundError:
+        print('SKIP Qt UI checks (PySide6 not installed in this Python)')
+        return
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError('unexpected device access')
+
+    monitor.serial.Serial = monitor.identity = forbidden
+    a = main.app()
+    w = main.Studio()
+    w.resize(1060, 700)
+    w.show()
+    a.processEvents()
+    try:
+        assert w.mode == MODE_READONLY
+        assert not w.safetyDeck.isVisible()
+        assert w.minimumSizeHint().width() <= 1060 and w.minimumSizeHint().height() <= 700
+
+        # Switch to control mode
+        w.set_mode(MODE_CONTROL)
+        a.processEvents()
+        assert w.mode == MODE_CONTROL and w.safetyDeck.isVisible()
+        assert not w.connectBtn.isEnabled()
+        assert not w.execJBtn.isEnabled() and not w.execLBtn.isEnabled()
+
+        # Enable -> execute MoveJ -> E-stop interrupts
+        assert w.sim_enable()
+        assert w.execJBtn.isEnabled() and w.execLBtn.isEnabled()
+        w.ctrl[0][1].setValue(25.0)
+        w.sim_exec_j()
+        assert w.simAnim is not None
+        QTest.qWait(80)
+        w.sim_estop()
+        assert w.sim.estop and not w.sim.enabled and w.simAnim is None
+        w.sim_reset_estop()
+        assert not w.sim.estop and not w.sim.enabled
+
+        # Re-enable -> test Cartesian MoveL sub-mode jog & IK execution
+        assert w.sim_enable()
+        w.set_ctrl_submode(1)
+        a.processEvents()
+        w.cart_jog(0, 1)  # +5 mm in X
+        w.sim_exec_l()
+        assert w.simAnim is not None
+        w.stop_sim_anim()
+        w.set_ctrl_submode(0)
+
+        # Back to readonly mode (auto-disarms sim)
+        w.set_mode(MODE_READONLY)
+        a.processEvents()
+        assert w.mode == MODE_READONLY and not w.safetyDeck.isVisible()
+        assert not w.sim.enabled
+        assert w.connectBtn.isEnabled()
+
+        # Mutual exclusion: cannot switch to control mode while Monitor active
+        with patch.object(monitor, 'identity', return_value='MOCK'):
+            class FakeDev:
+                in_waiting = 0
+                def __init__(self, **kw): pass
+                def __enter__(self): return self
+                def __exit__(self, *args): pass
+                def open(self): pass
+                def write(self, v):
+                    vals = main.observed if v == b'#GETLPOS\n' else main.historic
+                    self.buf = ('ok ' + ' '.join(f'{x:.2f}' for x in vals) + '\r\n').encode()
+                    return len(v)
+                def read(self, n):
+                    d, self.buf = self.buf[:n], self.buf[n:]
+                    return d
+            with patch.object(monitor.serial, 'Serial', FakeDev):
+                w.begin(monitor.Monitor())
+                deadline = time.monotonic() + 5
+                while not w.last and time.monotonic() < deadline:
+                    QTest.qWait(20)
+                w.set_mode(MODE_CONTROL)
+                assert w.mode == MODE_READONLY
+                w.stop()
+                assert w.worker.wait(2500)
+                a.processEvents()
+    finally:
+        w.close()
+
+
+if __name__ == '__main__':
+    test_planner_safety()
+    test_ik_roundtrip()
+    test_safety_interlocks()
+    test_qt_dual_mode()
+    print('PASS dual-mode planner, IK, safety interlocks, hardware TX lock')
