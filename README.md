@@ -12,9 +12,9 @@
 
 <br/>
 
-<img src="studio/HGLStudio-Qt/docs/preview.png" alt="rimi 2.4 三维姿态工作台" width="88%" />
+<img src="studio/HGLStudio-Qt/docs/control-2.6.png" alt="rimi 2.6 操控模式下的离线点位编排" width="88%" />
 
-<sub><b>rimi 2.4（HGLStudio-Qt）</b>原生桌面端三维姿态工作台 · 支持装饰外壳 / 原始 STEP 切换、固件轴线叠加与参考姿态比对</sub>
+<sub><b>rimi 2.6（HGLStudio-Qt）</b> · 只读监视与离线操控 · A–H 点位编排与模拟执行</sub>
 
 </div>
 
@@ -24,8 +24,8 @@
 
 `Dummy_Lab` 是围绕 **Dummy 六轴机械臂（经济款 `inverse3_v3` 主控）** 的统一研发仓库，完整沉淀了从底层固件源码分析到上层桌面应用与实机调试的全部核心资产：
 
-- 🖥️ **原生桌面端上位机（`studio/HGLStudio-Qt/` · `rimi 2.4`）**
-  基于 `Python 3.12` + `PySide6 / Qt Widgets` + 自研 C++ 光栅渲染库（`raster.cpp`）打造。支持三维姿态可视化、A–H 点位编排与线性插值、离线位置 DCE / 速度 PID 调参、曲线诊断与极值包络、以及严格限定的**只读 COM4 串口监视**（`#GETJPOS` / `#GETLPOS`）。
+- 🖥️ **原生桌面端上位机（`studio/HGLStudio-Qt/` · `rimi 2.6`）**
+  基于 Python 3.12、PySide6 / Qt Widgets 和 C++ 光栅渲染库（`raster.cpp`）。支持三维姿态、点位编排、离线 DCE / 速度 PID 调参和曲线诊断。启动默认进入只读模式，不自动连接串口。
 - 🧠 **主控固件逐字节重建与中文注释（`studio/HGLStudio-Qt/firmware/inverse3-v3/`）**
   针对 STM32F405 主控 `Core-STM32F4-fw_inverse3_v3.bin`（`337,816` 字节，SHA-256 `488e3282...cb0f8db`）完成可复现构建，重建镜像与资料包参考 BIN **逐字节一致**。对 14 个核心应用、协议、运动学与控制文件（2,701 行）补写了逐行中文注释，并附带与 `auk` 分支的精简差异（`核心差异.diff`）。
 - 🔬 **按时间线归档的研发与验证记录（`research_timeline/`）**
@@ -35,15 +35,22 @@
 
 ---
 
-## 上位机功能一览（rimi 2.4）
+## 上位机功能一览（rimi 2.6）
+
+| 模式 | 可用功能 | 实机通信 |
+| --- | --- | --- |
+| 只读模式 | 离线预览、连接 COM4 后监视关节角和核对末端位姿 | 仅允许 `#GETJPOS`、`#GETLPOS` |
+| 操控模式 | 模拟使能、失能、急停与解急停，预览指令，模拟执行 MoveJ、MoveL 和 A–H 点位 | 仅离线模拟，禁用串口连接，实机控制指令锁定 |
+
+切换到操控模式前须断开只读监视。**界面急停只中断模拟，断开监视也不会停止实机。** 详见[双模式操作说明](studio/HGLStudio-Qt/README.md#双模式操作)。
+
+以下截图来自 2.4，展示保留的工作区和视图功能。
 
 | 离线调参（DCE / 速度 PID） | 点位编排（A–H 关键帧与轨迹） |
 | :---: | :---: |
 | <img src="studio/HGLStudio-Qt/docs/lab.png" alt="离线调参" width="100%" /> | <img src="studio/HGLStudio-Qt/docs/points.png" alt="点位编排" width="100%" /> |
 | **曲线与诊断（时间窗统计 / CSV 导出）** | **原始 STEP 外观（关闭装饰外壳）** |
 | <img src="studio/HGLStudio-Qt/docs/diagnostics.png" alt="曲线与诊断" width="100%" /> | <img src="studio/HGLStudio-Qt/docs/bare.png" alt="原始 STEP 视图" width="100%" /> |
-
-> 更多界面说明与 2.2 → 2.4 迭代复查记录见 [studio/HGLStudio-Qt/README.md](studio/HGLStudio-Qt/README.md)。
 
 ---
 
@@ -55,7 +62,9 @@ Dummy_Lab/
 ├── HANDOFF.md                         # 协同交接单、分工规范与安全红线
 ├── ITERATION_LOG.md                   # 按时间正序维护的完整研发迭代总表
 ├── studio/
-│   └── HGLStudio-Qt/                  # 主线上位机源码（rimi 2.4，PySide6 + C++ 渲染）
+│   └── HGLStudio-Qt/                  # 主线上位机源码（rimi 2.6，PySide6 + C++ 渲染）
+│       ├── run.cmd / build.cmd        # 使用本目录 .venv 启动或打包
+│       ├── control_sim.py             # 离线运动规划、逆解与模拟安全联锁
 │       ├── main.py / viewport.py      # 主窗口、三维姿态与关节层级
 │       ├── monitor.py / telemetry.py  # 只读 COM4 监视与采样诊断
 │       ├── control_lab.py / panels.py # 离线调参、点位编排与界面面板
@@ -100,26 +109,34 @@ Dummy_Lab/
 
 ### 1. 运行上位机与离线测试
 
-环境要求：Windows x64、`Python 3.12`、`MinGW-w64 g++`。
+在 Windows x64 的仓库根目录打开 PowerShell。确认 `python --version` 为 3.12.x，且 `g++` 指向 MinGW-w64。若默认 Python 版本不同，创建环境时改用 `& '你的 Python 3.12 安装目录\python.exe' -m venv .venv`。
 
 ```powershell
 cd studio\HGLStudio-Qt
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
 
-# 如缺少本地 robot.npz，可从已提交的网格数据重新生成：
-.\.venv\Scripts\python.exe prepare.py
-
-# 编译 raster.dll 并打包（输出到 dist\2.4\rimi\）
-.\build.cmd
-
-# 运行全部离线回归测试（使用模拟串口，不会打开真实设备）
-.\.venv\Scripts\python.exe test_offline.py
-.\.venv\Scripts\python.exe test_lab.py
-.\.venv\Scripts\python.exe test_review.py
-.\.venv\Scripts\python.exe test_rimi.py
-.\.venv\Scripts\python.exe test_memory.py
+# 首次运行从仓库内的网格和 C++ 源码生成本地资源
+.\.venv\Scripts\python.exe -E -s prepare.py
+g++ -std=c++17 -O3 -static -shared -s raster.cpp -o raster.dll
+.\run.cmd
 ```
+
+后续可直接双击 `run.cmd`。源码启动和打包均只用本目录的 `.venv`，缺少环境时会提示并退出。`.venv`、`robot.npz`、`raster.dll` 和构建目录由 Git 忽略，每个工作副本需单独准备。
+
+在 `studio/HGLStudio-Qt/` 运行六项离线回归。测试使用模拟串口或禁用设备访问。
+
+```powershell
+.\.venv\Scripts\python.exe -E -s test_offline.py
+.\.venv\Scripts\python.exe -E -s test_lab.py
+.\.venv\Scripts\python.exe -E -s test_review.py
+.\.venv\Scripts\python.exe -E -s test_rimi.py
+.\.venv\Scripts\python.exe -E -s test_memory.py
+.\.venv\Scripts\python.exe -E -s test_dual_mode.py
+```
+
+如需打包，关闭正在运行的上位机后执行 `.\build.cmd`。脚本在缺少 `robot.npz` 时生成网格，重新编译渲染库，并输出 `dist\2.6\rimi\rimi.exe`。
 
 ### 2. 复现校验 `inverse3_v3` 主控固件
 
