@@ -140,6 +140,8 @@ g++ -std=c++17 -O3 -static -shared -s raster.cpp -o raster.dll
 
 ### 2. 复现校验 `inverse3_v3` 主控固件
 
+下方默认构建保留原版行为和已知风险，仅用于比对。`fix/codex-firmware-p0` 分支的[离线调试记录](research_timeline/2026-12-22_固件P0离线验证/README.md)提供改进版验证入口。改进版使用单独构建目录，禁用使能和运动输出，仅生成 ELF 供模拟验证。两个目标都不要烧录。
+
 环境要求：`Arm GNU Toolchain 12.3.Rel1`（`arm-none-eabi`）、`CMake 3.31.6`、`Ninja 1.13.2`。
 
 ```powershell

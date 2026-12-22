@@ -1,5 +1,7 @@
 # Rimi · 经济款 inverse3_v3 主控源码重建
 
+> 下文的逐字节校验仅针对原版。`DUMMY_P0_OFFLINE` 默认关闭，原版仍含审计报告列出的风险。离线改进版请运行 [p0/check.ps1](p0/check.ps1)，详见[复现步骤与判读](../../../../research_timeline/2026-12-22_固件P0离线验证/README.md)。禁止把这两个构建产物用于实机调试。
+
 **从源码构建的主控 BIN 与指定参考文件逐字节一致。** 两份文件长度均为 337,816 字节，SHA-256 均为 `488e3282b543ed72c6a0604a16014183c3b7aa94c2ec6ba6d85901e60cb0f8db`。校验对象是资料包中的 `Core-STM32F4-fw_inverse3_v3.bin`，没有读回实物 Flash。
 
 公开底本为 [switchpi/dummy 的 auk 分支](https://gitee.com/switchpi/dummy/tree/auk/firmware/dummy-ref-core-fw)，主控目录 Git 树标识为 `87e8da1fbafd0f75b80692fa98dd4e52ef20abae`。目标取自[经济款发布目录](https://gitee.com/vipzms/dummy-for-classmates-version/tree/master/%E7%BB%8F%E6%B5%8E%E6%AC%BE%E5%9B%BA%E4%BB%B6)。原版工程的 MPU6050.hpp 与 mpu6050.hpp 内容相同，Windows 下合并为一个文件。

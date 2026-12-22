@@ -1,2 +1,4 @@
 # 保留校验记录所依据的文件字节，包括原始换行符。
 inverse3-v3/** -text
+# 原版构建脚本保留 CRLF，差异检查按行尾识别 CR。
+inverse3-v3/firmware/CMakeLists.txt whitespace=cr-at-eol,blank-at-eol,blank-at-eof,space-before-tab
