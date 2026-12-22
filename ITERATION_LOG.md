@@ -1,0 +1,30 @@
+# Dummy 机械臂项目历史迭代时间线（Iteration Log）
+
+> 本文档按时间正序记录截至 `2026-12-22` 的全部研究、固件分析、实机调试与上位机迭代。
+> 数据来源：基于 `../GPT Dummy data` 实际文件时间戳、文档与代码核对整理。
+
+---
+
+## 一、历史演进总览（2026-09-20 ~ 2026-12-22）
+
+| 日期 | 阶段 / 项目 | 核心动作与结论 | 关键产物位置（相对 `../GPT Dummy data`） | 状态 |
+|---|---|---|---|---|
+| **2026-09-20 ~ 09-23** | 学习计划与指南梳理 | 制定实操学习计划，截取使用指南关键页 | `Dummy机械臂实操学习计划.md`、`dummy-guide-review.png`、`guide308-p15/19/20.png` | 归档 |
+| **2026-12-17 20:20~20:55** | COM4 首次实机调试 | 建立 `dummy_serial_mcp.ps1` + `check_pose.py`；测得 `COM4`（115200 8N1）；完成六轴逐台断电转轴与单接 J1 测试，发现 J2 静止显示 `-75°` 与 V2 源码 `-73°` 不符 | `Dummy_COM4调试记录.md`、`COM4_20261217_*.csv`、`compare_encoders.py` | 实验数据 |
+| **2026-12-17 21:00~21:32** | J1 单轴离线测试与恢复研究 | J1 离线台架测试与恢复逻辑分析 | `J1_Bench/`、`J1_Recovery/` | 专项研究 |
+| **2026-12-18** | 小宅上位机与主控 BIN 静态分析 | 反编译 `DummyTOOL20260102.exe`；分析 `Core-STM32F4-fw_RTX_30v2.bin` 与 `inverse3_v3.bin`；推导标准 DH 参数（134, 35, 146, 117, 52, 62.5 mm）并离线正运动学交叉验证（103 组通过） | `Xiaozhai_analysis/README.md`、`fk_offline.cpp`、`test_fk.py`、`小宅电机资料/` | 重要基准 |
+| **2026-12-19 10:59~12:02** | HGLStudio 1.0 / 1.1-STEP | 初代上位机原型与 STEP 装配体网格提取 | `HGLStudio/`、`HGLStudio_STEP/`、`HGLStudio-1.1-STEP/` | 历史版本 |
+| **2026-12-19 11:42~12:23** | HGLStudio-Qt 2.0 ~ 2.1 + Audit | 转向原生 PySide6/Qt Widgets 桌面版；完成 2.0、2.1 构建与 `HGL-Audit` 审计 | `HGLQt/`、`HGLStudio-Qt/`、`HGL-Audit/` | 历史版本 |
+| **2026-12-19 19:50~20:15** | HGLStudio-Qt 2.2 → rimi 2.3 → rimi 2.4 | 品牌切换为 `rimi`；加入点位编排、离线 DCE/PID 调参、曲线诊断、只读 COM4 监视与 2.4 内存优化 | `HGLStudio-Qt/`（`README.md` 为 `rimi 2.4`）、`rimi-2.3/2.4-*.zip` | **当前主线** |
+| **2026-12-20 16:07~16:12** | rimi 固件专项研究 | 固件结构与装配体核对 | `rimi-firmware-study/`（`README.md`、`assembly.md`、`reference.md`） | 专项研究 |
+| **2026-12-21 ~ 12-22 10:50** | Dummy-auk 源码分析与汉化 | 整理 `auk-core-sources.json`，完成 `Dummy-auk` 及中文注释版 `Dummy-auk-CN` | `Dummy-auk/`、`Dummy-auk-CN/先看这里.md` | 参考基准 |
+| **2026-12-22 11:10~11:22** | Rimi-inverse3-v3 固件研究 | `inverse3_v3` 主控源码中文注释与对比 `auk` 差异 | `Rimi-inverse3-v3/README.md` | 固件分支 |
+| **2026-12-22 11:42~11:54** | Rimi 2.4 审计 & 2.5 验证 | 完成 `Rimi-2.4-Audit` 检查报告；推进 `Rimi-2.5-Verification`（`check_bin.py`、回归结果与截图比对） | `Rimi-2.4-Audit/检查报告.md`、`Rimi-2.5-Verification/`、`HGLStudio-Qt/` | **最新进展** |
+
+---
+
+## 二、后续迭代记录模板（每次提交追加在下方）
+
+| 日期 | 负责 Agent | 分支 / 版本 | 迭代目标与核心结论 | 关联目录 / Commit |
+|---|---|---|---|---|
+| 2026-12-22 | Antigravity | `main` | 初始化双 Agent 协同仓库，梳理历史时间线并建立 `HANDOFF.md` | 初始提交 |

@@ -1,0 +1,27 @@
+# Python & Qt
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+qt_env/
+
+# Build & Release artifacts
+build/
+dist/
+*.exe
+*.dll
+*.spec.bak
+*.log
+
+# Archives & large binaries
+*.zip
+*.7z
+*.rar
+*.npz
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
