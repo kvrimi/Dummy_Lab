@@ -1,7 +1,7 @@
 # Dummy 机械臂项目历史迭代时间线（Iteration Log）
 
 > 本文档按时间正序记录截至 `2026-12-22` 的全部研究、固件分析、实机调试与上位机迭代。
-> 数据来源：基于 `../GPT Dummy data` 实际文件时间戳、文档与代码核对整理。
+> 第一节记录迁移前的历史版本，路径相对原资料目录，状态为当时进度。统一仓库的迭代见第二节，当前主线与交接事项见 [HANDOFF.md](HANDOFF.md)。
 
 ---
 
@@ -15,15 +15,15 @@
 | **2026-12-18** | 小宅上位机与主控 BIN 静态分析 | 反编译 `DummyTOOL20260102.exe`；分析 `Core-STM32F4-fw_RTX_30v2.bin` 与 `inverse3_v3.bin`；推导标准 DH 参数（134, 35, 146, 117, 52, 62.5 mm）并离线正运动学交叉验证（103 组通过） | `Xiaozhai_analysis/README.md`、`fk_offline.cpp`、`test_fk.py`、`小宅电机资料/` | 重要基准 |
 | **2026-12-19 10:59~12:02** | HGLStudio 1.0 / 1.1-STEP | 初代上位机原型与 STEP 装配体网格提取 | `HGLStudio/`、`HGLStudio_STEP/`、`HGLStudio-1.1-STEP/` | 历史版本 |
 | **2026-12-19 11:42~12:23** | HGLStudio-Qt 2.0 ~ 2.1 + Audit | 转向原生 PySide6/Qt Widgets 桌面版；完成 2.0、2.1 构建与 `HGL-Audit` 审计 | `HGLQt/`、`HGLStudio-Qt/`、`HGL-Audit/` | 历史版本 |
-| **2026-12-19 19:50~20:15** | HGLStudio-Qt 2.2 → rimi 2.3 → rimi 2.4 | 品牌切换为 `rimi`；加入点位编排、离线 DCE/PID 调参、曲线诊断、只读 COM4 监视与 2.4 内存优化 | `HGLStudio-Qt/`（`README.md` 为 `rimi 2.4`）、`rimi-2.3/2.4-*.zip` | **当前主线** |
+| **2026-12-19 19:50~20:15** | HGLStudio-Qt 2.2 → rimi 2.3 → rimi 2.4 | 品牌切换为 `rimi`；加入点位编排、离线 DCE/PID 调参、曲线诊断、只读 COM4 监视与 2.4 内存优化 | `HGLStudio-Qt/`（`README.md` 为 `rimi 2.4`）、`rimi-2.3/2.4-*.zip` | 历史版本 |
 | **2026-12-20 16:07~16:12** | rimi 固件专项研究 | 固件结构与装配体核对 | `rimi-firmware-study/`（`README.md`、`assembly.md`、`reference.md`） | 专项研究 |
 | **2026-12-21 ~ 12-22 10:50** | Dummy-auk 源码分析与汉化 | 整理 `auk-core-sources.json`，完成 `Dummy-auk` 及中文注释版 `Dummy-auk-CN` | `Dummy-auk/`、`Dummy-auk-CN/先看这里.md` | 参考基准 |
 | **2026-12-22 11:10~11:22** | Rimi-inverse3-v3 固件研究 | `inverse3_v3` 主控源码中文注释与对比 `auk` 差异 | `Rimi-inverse3-v3/README.md` | 固件分支 |
-| **2026-12-22 11:42~11:54** | Rimi 2.4 审计 & 2.5 验证 | 完成 `Rimi-2.4-Audit` 检查报告；推进 `Rimi-2.5-Verification`（`check_bin.py`、回归结果与截图比对） | `Rimi-2.4-Audit/检查报告.md`、`Rimi-2.5-Verification/`、`HGLStudio-Qt/` | **最新进展** |
+| **2026-12-22 11:42~11:54** | Rimi 2.4 审计 & 2.5 验证 | 完成 `Rimi-2.4-Audit` 检查报告；推进 `Rimi-2.5-Verification`（`check_bin.py`、回归结果与截图比对） | `Rimi-2.4-Audit/检查报告.md`、`Rimi-2.5-Verification/`、`HGLStudio-Qt/` | 迁移前验证 |
 
 ---
 
-## 二、后续迭代记录模板（每次提交追加在下方）
+## 二、统一仓库迭代记录
 
 | 日期 | 负责 Agent | 分支 / 版本 | 迭代目标与核心结论 | 关联目录 / Commit |
 |---|---|---|---|---|
@@ -32,3 +32,7 @@
 | 2026-12-22 | Antigravity | `main` | 清理本地冗余构建产物；将 `legacy-hglstudio-qt` 转为归档标签 `archive/hglstudio-qt-legacy` 并移除旧分支；重写展示级 `README.md`（含上位机截图、固件重建说明、基准参数与快速开始） | `README.md`、`archive/hglstudio-qt-legacy` |
 | 2026-12-22 | Antigravity | `main` | 新增 `AGENTS.md` 与 `.github/copilot-instructions.md`，让 Codex / Copilot 等 Agent 自动加载项目规范与安全红线 | `AGENTS.md`、`.github/copilot-instructions.md` |
 | 2026-12-22 | Antigravity | `feat/dual-mode` → `main` | 上位机升级为「只读模式 / 操控模式（离线模拟）」双模式架构（`rimi 2.6`）：新增 `control_sim.py` 安全模拟器（含 DLS 逆解、电机侧减速比规划修复 P0 25 倍速/NaN 风险、使能目标对齐、急停锁存与实机 TX 硬锁）；主界面增加双模式切换、安全控制栏、MoveJ/MoveL 操控子页、指令预览、A–H 点位模拟执行与一键启动脚本 `run.cmd`；6 项离线回归测试全部通过并已合入 `main` | `studio/HGLStudio-Qt/control_sim.py`、`main.py`、`style.qss`、`workspace_pages.py`、`test_dual_mode.py`、`run.cmd` |
+| 2026-12-22 | GPT Codex | `fix/codex-rimi26-local-env` · rimi 2.6 | 在上位机目录创建 Python 3.12.10 独立 `.venv`，移除启动和打包时的解释器回退，更新 2.6 文档、截图与构建目录。`pip check`、六项离线回归和打包通过，源码版与运行包六张离屏预览逐张一致。未连接实机。 | `373bb58` · `studio/HGLStudio-Qt/`、`README.md`、`AGENTS.md`、`.github/copilot-instructions.md` |
+| 2026-12-22 | GPT Codex | `fix/codex-control-contrast` · rimi 2.6 | 修复 MoveJ / MoveL 深底深字和 1060 × 700 窗口裁切。双模式测试在 100%、125%、150% 缩放下通过，六项离线回归均通过。重新打包后核对样式表及六张预览，均与源码版一致。未连接实机。 | `d2e7834` · [面板显示核查](research_timeline/2026-12-22_rimi-2.6操控面板可读性/README.md) |
+| 2026-12-22 | GPT Codex | `fix/codex-readonly-mode` · rimi 2.6 | 未连接、监视中、断开后三种只读状态均锁定关节、点位、轨迹和调参编辑。切换模式时隔离姿态并停止模拟回放。六项离线回归无跳过，模拟串口、鼠标键盘切换及三档缩放检查通过。未连接实机。 | `594a228` · [只读界面](studio/HGLStudio-Qt/docs/readonly-2.6.png) |
+| 2026-12-22 | GPT Codex | `fix/codex-readonly-mode` → `main` | 合并 rimi 2.6 独立环境、MoveJ / MoveL 面板可读性与只读模式修复，同步交接单。合并前复跑 `pip check` 和六项离线回归，全部通过，无跳过。实机控制仍锁定。 | [PR #1](https://github.com/kvrimi/Dummy_Lab/pull/1) · `373bb58`、`d2e7834`、`594a228` |

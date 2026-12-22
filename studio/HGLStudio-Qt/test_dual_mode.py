@@ -93,6 +93,64 @@ def test_safety_interlocks():
     assert not sim.prepare_move_j(mid, HOME).ok
 
 
+def check_panel_readability(stack):
+    from PySide6.QtWidgets import QLabel, QDoubleSpinBox, QPushButton
+
+    def luminance(color):
+        def linear(c):
+            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+        r, g, b = map(linear, color.getRgbF()[:3])
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    # Transparent axis labels sit on the stack, not on their own palette background.
+    image = stack.grab().toImage()
+    background = image.pixelColor(4, image.height() // 2)
+    page = stack.currentWidget()
+    fields = page.findChildren(QDoubleSpinBox)
+    assert len(fields) == 6
+    for widget in page.findChildren(QLabel) + fields + page.findChildren(QPushButton):
+        if not widget.isVisible():
+            continue
+        assert widget.height() >= widget.minimumSizeHint().height(), widget.text()
+        if isinstance(widget, QLabel):
+            assert widget.width() >= widget.minimumSizeHint().width(), widget.text()
+        palette = widget.palette()
+        fg = palette.color(widget.foregroundRole())
+        bg = background if isinstance(widget, QLabel) else palette.color(widget.backgroundRole())
+        low, high = sorted((luminance(fg), luminance(bg)))
+        ratio = (high + 0.05) / (low + 0.05)
+        assert ratio >= 4.5, (widget.text(), fg.name(), bg.name(), ratio)
+
+
+def check_readonly(w):
+    assert w.mode == MODE_READONLY and not w.editable()
+    assert not w.lab.isEnabled() and not w.points.isEnabled()
+    assert not w.nav.isTabEnabled(1) and not w.nav.isTabEnabled(2)
+    assert w.nav.isTabEnabled(0) and w.nav.isTabEnabled(3)
+    assert not any(widget.isEnabled() for widget in w.offlineControls)
+    assert not w.sim_enable() and not w.sim.enabled
+    assert not w.execute_points_sim([(0, HOME)]) and w.mode == MODE_READONLY
+    pose, frames = w.view.q.copy(), w.frames.copy()
+    for slider, spin in w.ctrl:
+        assert not slider.isEnabled() and not spin.isEnabled() and spin.isReadOnly()
+        before = spin.value()
+        spin.setValue(before + 1)
+        assert spin.value() == before
+    for key in ('kp', 'vp'):
+        field = w.lab.fields[key]
+        before = w.lab.profiles[0][key]
+        assert not field.isEnabled()
+        field.setValue(before + 1)
+        assert w.lab.profiles[0][key] == field.value() == before
+    w.points.store()
+    assert not any(w.points.data)
+    w.resting()
+    w.clear()
+    w.start()
+    w.scrub(5000)
+    assert not w.playTimer.isActive() and w.view.q == pose and w.frames == frames
+
+
 def test_qt_dual_mode():
     try:
         import main
@@ -115,18 +173,40 @@ def test_qt_dual_mode():
         assert w.mode == MODE_READONLY
         assert not w.safetyDeck.isVisible()
         assert w.minimumSizeHint().width() <= 1060 and w.minimumSizeHint().height() <= 700
+        check_panel_readability(w.deckStack)
+        check_readonly(w)
+        for idx in (1, 2):
+            w.tabs.setCurrentIndex(idx)
+            assert w.tabs.currentIndex() == w.nav.currentIndex() == 0
+        w.nav.setCurrentIndex(3)
+        assert not w.diag.snapshot and not w.save.isEnabled()
+        w.nav.setCurrentIndex(0)
 
         # Switch to control mode
         w.set_mode(MODE_CONTROL)
         a.processEvents()
         assert w.mode == MODE_CONTROL and w.safetyDeck.isVisible()
+        assert w.lab.isEnabled() and w.points.isEnabled() and w.editable()
+        w.lab.fields['kp'].setValue(101)
+        w.begin(monitor.Monitor())
+        assert w.worker is None
         assert not w.connectBtn.isEnabled()
         assert not w.execJBtn.isEnabled() and not w.execLBtn.isEnabled()
+        # A wrapped preview leaves the least room for the six rows at 1060 x 700.
+        preview = main.format_command('MOVEL', [-499.99, -499.99, -100, -180, -90, -180])
+        w.cmdPreview.setText(f'[离线模拟 · 预览] {preview}')
+        for idx in (1, 0):
+            w.set_ctrl_submode(idx)
+            a.processEvents()
+            assert w.deckStack.currentIndex() == idx
+            check_panel_readability(w.deckStack)
 
         # Enable -> execute MoveJ -> E-stop interrupts
         assert w.sim_enable()
         assert w.execJBtn.isEnabled() and w.execLBtn.isEnabled()
         w.ctrl[0][1].setValue(25.0)
+        a.processEvents()
+        check_panel_readability(w.deckStack)
         w.sim_exec_j()
         assert w.simAnim is not None
         QTest.qWait(80)
@@ -139,11 +219,11 @@ def test_qt_dual_mode():
         assert w.sim_enable()
         w.set_ctrl_submode(1)
         a.processEvents()
+        check_panel_readability(w.deckStack)
         w.cart_jog(0, 1)  # +5 mm in X
         w.sim_exec_l()
         assert w.simAnim is not None
-        w.stop_sim_anim()
-        w.set_ctrl_submode(0)
+        w.tabs.setCurrentWidget(w.lab)
 
         # Back to readonly mode (auto-disarms sim)
         w.set_mode(MODE_READONLY)
@@ -151,6 +231,14 @@ def test_qt_dual_mode():
         assert w.mode == MODE_READONLY and not w.safetyDeck.isVisible()
         assert not w.sim.enabled
         assert w.connectBtn.isEnabled()
+        assert w.tabs.currentIndex() == 0 and w.simAnim is None
+        assert w.view.q == HOME and w.source == '示意姿态'
+        check_readonly(w)
+        w.set_mode(MODE_CONTROL)
+        assert w.lab.fields['kp'].value() == 101
+        w.tabs.setCurrentWidget(w.points)
+        w.set_mode(MODE_READONLY)
+        assert w.tabs.currentIndex() == 0
 
         # Mutual exclusion: cannot switch to control mode while Monitor active
         with patch.object(monitor, 'identity', return_value='MOCK'):
@@ -174,9 +262,13 @@ def test_qt_dual_mode():
                     QTest.qWait(20)
                 w.set_mode(MODE_CONTROL)
                 assert w.mode == MODE_READONLY
+                assert w.last and w.save.isEnabled()
+                check_readonly(w)
                 w.stop()
                 assert w.worker.wait(2500)
                 a.processEvents()
+                assert w.worker is None and w.view.frozen
+                check_readonly(w)
     finally:
         w.close()
 

@@ -138,6 +138,9 @@ class Lab(QWidget):
         self.axis.currentIndexChanged.connect(self.reload);self.mode.currentIndexChanged.connect(self.reload);self.reload()
     def key(self):return self.axis.currentIndex()
     def changed(self,k,v):
+        if not self.isEnabled():
+            with QSignalBlocker(self.fields[k]):self.fields[k].setValue(self.profiles[self.key()][k])
+            return
         self.profiles[self.key()][k]=v;self.timer.start(120)
     def reload(self):
         velocity=self.mode.currentIndex()==1
@@ -170,6 +173,7 @@ class Lab(QWidget):
     def forget(self):
         self.refs[self.key()]=None;self.refresh()
     def reset(self):
+        if not self.isEnabled():return
         self.profiles[self.key()]=DEFAULT.copy();self.reload()
     def export(self):
         self.refresh();key='speed_counts_s' if self.mode.currentIndex() else 'position_counts'
@@ -177,11 +181,13 @@ class Lab(QWidget):
     def save(self):
         save_json(self,'profiles',self.profiles)
     def load(self):
+        if not self.isEnabled():return
         data=read_json(self,'profiles')
         if data is None:return
         try:self.apply(data)
         except ValueError:QMessageBox.warning(self,'载入失败','需要完整的六轴参数，数值必须为范围内整数。')
     def apply(self,data):
+        if not self.isEnabled():return
         if not isinstance(data,list) or len(data)!=6:raise ValueError()
         for row in data:
             if not isinstance(row,dict) or row.keys()!=DEFAULT.keys():raise ValueError()

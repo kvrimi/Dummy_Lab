@@ -12,6 +12,7 @@ def until(condition):
 a=main.app();w=main.Studio()
 assert w.view.q==main.HOME and w.worker is None
 w.grab()
+w.set_mode(main.MODE_CONTROL)
 for i,(s,b) in enumerate(w.ctrl):
  b.setValue(40+i);assert w.view.q[i]==40+i
  v=w.view.q.copy();values=[n.text() for n in w.values];t=main.tip(v)
@@ -49,6 +50,7 @@ class Device:
   return data
 monitor.identity=lambda:True
 monitor.serial.Serial=Device
+w.set_mode(main.MODE_READONLY)
 w.begin(monitor.Monitor());until(lambda:w.last)
 assert not w.ctrl[0][1].isEnabled()
 w.tabs.setCurrentIndex(3);a.processEvents()
@@ -58,8 +60,13 @@ w.diag.request();until(lambda:'0.0159' in w.msg.text() and '历史帧' not in w.
 assert '0.0159' in w.diag.lastcheck
 Device.fail=True
 until(lambda:w.worker is None)
-assert not w.diag.query.isEnabled() and w.points.runBtn.isEnabled()
+assert not w.diag.query.isEnabled() and not w.points.runBtn.isEnabled()
 assert w.view.frozen and not w.ctrl[0][1].isEnabled()
+frozen=w.view.q.copy()
+w.set_mode(main.MODE_CONTROL)
+assert w.points.runBtn.isEnabled() and w.view.q!=frozen
+w.set_mode(main.MODE_READONLY)
+assert w.view.frozen and w.view.q==frozen and not w.editable()
 assert calls[-1]=='closed' and set(calls[:-1])=={b'#GETJPOS\n',b'#GETLPOS\n'}
 print('PASS',calls)
 w.close()

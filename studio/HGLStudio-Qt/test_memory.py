@@ -84,6 +84,9 @@ def release_record(ref):
     gc.collect()
     assert ref() is None and not w.sessions and not w.log
     assert d.selected() is None and w.session is None
+    assert not d.snapshot and not w.save.isEnabled()
+    w.set_mode(main.MODE_CONTROL)
+    d.refresh()
     assert len(d.snapshot)==len(w.frames)==4
 
 

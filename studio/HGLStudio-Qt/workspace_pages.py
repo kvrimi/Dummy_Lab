@@ -71,6 +71,7 @@ class Points(QWidget):
         self.set_angles(self.owner.view.q);self.origin='离线复制'
         self.notice.setText('已复制至草稿，保存后生效。')
     def store(self):
+        if not self.owner.can_control():return
         try:require_pose(self.view.q)
         except ValueError as exc:self.notice.setText(str(exc));return
         i=self.index();self.data[i]=[self.seconds.value(),*self.view.q]
@@ -80,14 +81,16 @@ class Points(QWidget):
     def save(self):
         save_json(self,'points',{'rows':self.data,'metadata':self.meta})
     def move(self,delta):
+        if not self.owner.can_control():return
         i=self.index();j=i+delta
         if 0<=j<len(self.data):
             self.meta[i],self.meta[j]=self.meta[j],self.meta[i];self.data[i],self.data[j]=self.data[j],self.data[i];self.update_table(j)
     def remove(self):
+        if not self.owner.can_control():return
         i=self.index();self.data[i]=self.meta[i]=None;self.update_table(i)
     def preview(self):
         item=self.data[self.index()]
-        if self.owner.worker:return
+        if not self.owner.can_control():return
         if item is None:self.notice.setText('请先保存该点。');return
         try:require_pose(item[1:])
         except ValueError as exc:self.notice.setText(str(exc));return
@@ -101,24 +104,26 @@ class Points(QWidget):
                 frames.append((t,item[1:]))
         return frames
     def run(self):
-        if self.owner.worker:return
+        if not self.owner.can_control():return
         try:frames=self.trajectory()
         except ValueError as exc:self.notice.setText(str(exc));return
         if len(frames)<2:self.notice.setText('至少保存两个点位后才能回放。');return
         if self.owner.frames and QMessageBox.question(self,'替换离线轨迹','这会替换当前离线轨迹。只读记录会保留。继续吗？',QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
         self.owner.pause();self.owner.trackSource='离线点位 · 插值回放';self.owner.frames=frames;self.owner.tabs.setCurrentIndex(0);self.owner.showtime(0);self.owner.start()
     def run_sim(self):
-        if self.owner.worker:return
+        if not self.owner.can_control():return
         try:frames=self.trajectory()
         except ValueError as exc:self.notice.setText(str(exc));return
         if not frames:self.notice.setText('至少保存一个点位后再模拟执行。');return
         self.owner.execute_points_sim(frames)
     def load(self):
+        if not self.owner.can_control():return
         data=read_json(self,'points')
         if data is None:return
         try:self.apply(data)
         except (ValueError,OverflowError,TypeError) as exc:self.notice.setText(str(exc) if '越界' in str(exc) else '点位文件格式无效。')
     def apply(self,data):
+        if not self.owner.can_control():return
         meta=None
         if isinstance(data,dict):
             meta=data.get('metadata');data=data.get('rows')
@@ -224,6 +229,7 @@ class Diagnostics(QWidget):
         if session is getattr(o,'session',None):
             o.session=None
             o.log=Frames()
+            o.progress()
             if o.source!='历史帧':o.detailBtn.setEnabled(False)
         self.refresh()
 
@@ -280,6 +286,9 @@ class Diagnostics(QWidget):
         self.report.setText(self.lastcheck if live else session.get('summary','尚未核对') if session else '选取只读记录可查看核对结果')
         self.source=o.trackSource if not session else session['reason']
         detail='仿真数据' if not session else '各轴在线与使能未知'
+        if not session and not o.can_control():
+            self.source='只读模式'
+            detail='连接后查看采样，或选择已有记录。'
         if live:
             now=time.monotonic()
             def age(t):return f'{max(0,now-t):.2f} s' if t else '等待'
@@ -289,7 +298,7 @@ class Diagnostics(QWidget):
     def refresh(self):
         self.progress()
         session=self.selected()
-        data=session['data'] if session else self.owner.frames
+        data=session['data'] if session else (self.owner.frames if self.owner.can_control() else [])
         self.csv.setEnabled(bool(data))
         if not data:
             self.snapshot=[]
