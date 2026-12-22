@@ -30,3 +30,4 @@
 | 2026-12-22 | Antigravity | `main` | 初始化双 Agent 协同仓库，梳理历史时间线并建立 `HANDOFF.md` | 初始提交 |
 | 2026-12-22 | Antigravity | `main` | 迁入 `HGLStudio-Qt` 至 `studio/`，并将 2026-09-20 ~ 12-22 历史研究与审计验证记录按时间顺序归档至 `research_timeline/` | `studio/HGLStudio-Qt/`、`research_timeline/` |
 | 2026-12-22 | Antigravity | `main` | 清理本地冗余构建产物；将 `legacy-hglstudio-qt` 转为归档标签 `archive/hglstudio-qt-legacy` 并移除旧分支；重写展示级 `README.md`（含上位机截图、固件重建说明、基准参数与快速开始） | `README.md`、`archive/hglstudio-qt-legacy` |
+| 2026-12-22 | Antigravity | `main` | 新增 `AGENTS.md` 与 `.github/copilot-instructions.md`，让 Codex / Copilot 等 Agent 自动加载项目规范与安全红线 | `AGENTS.md`、`.github/copilot-instructions.md` |
