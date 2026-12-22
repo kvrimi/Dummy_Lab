@@ -36,3 +36,4 @@
 | 2026-12-22 | GPT Codex | `fix/codex-control-contrast` · rimi 2.6 | 修复 MoveJ / MoveL 深底深字和 1060 × 700 窗口裁切。双模式测试在 100%、125%、150% 缩放下通过，六项离线回归均通过。重新打包后核对样式表及六张预览，均与源码版一致。未连接实机。 | `d2e7834` · [面板显示核查](research_timeline/2026-12-22_rimi-2.6操控面板可读性/README.md) |
 | 2026-12-22 | GPT Codex | `fix/codex-readonly-mode` · rimi 2.6 | 未连接、监视中、断开后三种只读状态均锁定关节、点位、轨迹和调参编辑。切换模式时隔离姿态并停止模拟回放。六项离线回归无跳过，模拟串口、鼠标键盘切换及三档缩放检查通过。未连接实机。 | `594a228` · [只读界面](studio/HGLStudio-Qt/docs/readonly-2.6.png) |
 | 2026-12-22 | GPT Codex | `fix/codex-readonly-mode` → `main` | 合并 rimi 2.6 独立环境、MoveJ / MoveL 面板可读性与只读模式修复，同步交接单。合并前复跑 `pip check` 和六项离线回归，全部通过，无跳过。实机控制仍锁定。 | [PR #1](https://github.com/kvrimi/Dummy_Lab/pull/1) · `373bb58`、`d2e7834`、`594a228` |
+| 2026-12-22 | GPT Codex | `fix/codex-rimi-axis-display` · rimi 2.6 | 只读监视和冻结模型默认按现场反馈修正 J2、J3、J5、J6 的相对转向，可切回主控轴向。保留原始角度、位姿核对、CSV 和离线操控。六项离线回归、三档缩放检查及打包通过。未连接实机，J6 实际减速比和装配零位待核实。 | `3e65a16` · [原因分析与离线对照](research_timeline/2026-12-22_rimi只读装配轴向/) |
