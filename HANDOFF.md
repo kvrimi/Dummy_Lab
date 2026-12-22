@@ -7,8 +7,8 @@
 
 ## 1. 当前项目主线状态
 
-- **最新上位机代码**：位于 `../GPT Dummy data/HGLStudio-Qt`（对应 `rimi 2.4` + `2.5` 验证阶段，尚未迁入本协同仓库）。
-- **最新验证进展**：`../GPT Dummy data/Rimi-2.5-Verification`（BIN 校验、回归测试与 UI 截图比对）。
+- **最新上位机代码**：已迁入本仓库 `studio/HGLStudio-Qt/`（对应 `rimi 2.4` + `2.5` 验证阶段；`../GPT Dummy data/` 保留为只读历史归档）。
+- **最新验证进展**：`research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/Rimi-2.5-Verification/`（BIN 校验、回归测试与 UI 截图比对）与 `Rimi-2.4-Audit/`。
 - **已确认的硬件/运动学基准**：
   - 串口：`COM4`、`115200 8N1`、DTR/RTS 关闭。
   - 小宅 `inverse3_v3` / `RTX_30v2` 几何常量（mm）：`L_BASE=134`, `D_BASE=35`, `L_ARM=146`, `L_FOREARM=117`, `D_ELBOW=52`, `L_WRIST=62.5`。
@@ -34,5 +34,7 @@
 
 ## 3. 当前待办与交接指令
 
-- [ ] **待决策（用户确认后执行）**：是否将 `../GPT Dummy data/HGLStudio-Qt` 作为主线代码正式迁入本仓库 `studio/` 目录，并统一用 Git 管理后续 2.5+ 迭代。
-- [ ] **下一步给 GPT Codex 的提示**：先阅读本仓库根目录的 `README.md`、`ITERATION_LOG.md` 和 `HANDOFF.md`，遵循新的目录与 Git 提交规范，不再在 `GPT Dummy data` 根目录生成新的 `.zip` 备份。
+- [x] **主线代码与历史记录归档**：已将 `HGLStudio-Qt` 迁入 `studio/HGLStudio-Qt/`（排除 `build/`、`dist/`、`__pycache__/`、`*.log`），并将 2026-09-20 至 2026-12-22 的研究/调试/审计记录按时间顺序整理至 `research_timeline/`。
+- [ ] **下一步（Antigravity / GPT Codex）**：
+  - 在 `studio/HGLStudio-Qt/` 下基于新分支（`feat/...`、`fix/...`）开展后续 `2.5+` 迭代，不再在 `GPT Dummy data` 根目录生成新版本或 `.zip` 备份。
+  - 若需运行上位机或测试，注意 `.gitignore` 已忽略 `*.dll` 与 `*.npz`（本地已保留 `raster.dll` 与 `robot.npz` 供直接运行；如缺失可运行 `prepare.py` / 重新编译 `raster.cpp`）。

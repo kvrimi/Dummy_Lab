@@ -9,8 +9,8 @@ Antigravity Dummy data/
 ├── README.md               # 本说明文件
 ├── ITERATION_LOG.md        # 按时间顺序排列的研发迭代总表（历史 + 新增）
 ├── HANDOFF.md              # 双 Agent 任务交接与协同规范
-├── research_timeline/      # 按 YYYY-MM-DD_主题 命名的研究、抓包与验证记录
-└── studio/                 # （预留）主线上位机工程代码目录
+├── research_timeline/      # 按 YYYY-MM-DD_主题 命名的研究、抓包与验证记录（已归档 2026-09-20 ~ 12-22）
+└── studio/                 # 主线上位机工程代码目录（已迁入 HGLStudio-Qt）
 ```
 
 ## 上一级关联目录说明（只读参考 / 历史归档）

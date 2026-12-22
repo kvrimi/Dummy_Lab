@@ -1,0 +1,11 @@
+PASS 723 simulated cycles, both directions, quantisation and clock wrap
+PASS locked output filter, all 2048 standard IDs, nonzero enable rejected
+PASS host 150 ms, CAN 35 ms, scheduler 20 ms, link fault, replay and stop
+PASS non-finite, travel, speed, stall, wrong node, DLC, status and unsolicited CAN
+PASS preflight, drift, 1 s prepare / 5 s run expiry, legacy, fragmented, coalesced and malformed commands
+PASS 723 simulated cycles, both directions, quantisation and clock wrap
+PASS locked output filter, all 2048 standard IDs, nonzero enable rejected
+PASS host 150 ms, CAN 35 ms, scheduler 20 ms, link fault, replay and stop
+PASS non-finite, travel, speed, stall, wrong node, DLC, status and unsolicited CAN
+PASS preflight, drift, 1 s prepare / 5 s run expiry, legacy, fragmented, coalesced and malformed commands
+ARM link OK: J1_LOCKED.axf (motor output inhibited)

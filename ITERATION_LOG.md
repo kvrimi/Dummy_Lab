@@ -28,3 +28,4 @@
 | 日期 | 负责 Agent | 分支 / 版本 | 迭代目标与核心结论 | 关联目录 / Commit |
 |---|---|---|---|---|
 | 2026-12-22 | Antigravity | `main` | 初始化双 Agent 协同仓库，梳理历史时间线并建立 `HANDOFF.md` | 初始提交 |
+| 2026-12-22 | Antigravity | `main` | 迁入 `HGLStudio-Qt` 至 `studio/`，并将 2026-09-20 ~ 12-22 历史研究与审计验证记录按时间顺序归档至 `research_timeline/` | `studio/HGLStudio-Qt/`、`research_timeline/` |

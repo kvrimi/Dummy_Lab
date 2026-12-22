@@ -1,0 +1,63 @@
+--- auk/Robot/instances/dummy_robot.cpp
++++ inverse3_v3/Robot/instances/dummy_robot.cpp
+@@ -22,13 +22,13 @@
+ {
+     motorJ[ALL] = new CtrlStepMotor(_hcan, 0, false, 1, -180, 180);
+-    motorJ[1] = new CtrlStepMotor(_hcan, 1, true, 30, -170, 170);
+-    motorJ[2] = new CtrlStepMotor(_hcan, 2, false, 30, -73, 90);
+-    motorJ[3] = new CtrlStepMotor(_hcan, 3, true, 30, 35, 180);
+-    motorJ[4] = new CtrlStepMotor(_hcan, 4, false, 24, -180, 180);
+-    motorJ[5] = new CtrlStepMotor(_hcan, 5, true, 30, -120, 120);
+-    motorJ[6] = new CtrlStepMotor(_hcan, 6, true, 50, -720, 720);
++    motorJ[1] = new CtrlStepMotor(_hcan, 1, false, 50, -170, 170);
++    motorJ[2] = new CtrlStepMotor(_hcan, 2, true, 50, -75, 90);
++    motorJ[3] = new CtrlStepMotor(_hcan, 3, false, 50, 35, 180);
++    motorJ[4] = new CtrlStepMotor(_hcan, 4, true, 50, -180, 180);
++    motorJ[5] = new CtrlStepMotor(_hcan, 5, true, 50, -120, 120);
++    motorJ[6] = new CtrlStepMotor(_hcan, 6, false, 1, -720, 720);
+     hand = new DummyHand(_hcan, 7);
+ 
+-    dof6Solver = new DOF6Kinematic(0.109f, 0.035f, 0.146f, 0.115f, 0.052f, 0.072f);
++    dof6Solver = new DOF6Kinematic(0.134f, 0.035f, 0.146f, 0.117f, 0.052f, 0.0625f);
+ }
+ 
+--- auk/Robot/instances/dummy_robot.h
++++ inverse3_v3/Robot/instances/dummy_robot.h
+@@ -105,8 +105,8 @@
+ 
+     // This is the pose when power on.
+-    const DOF6Kinematic::Joint6D_t REST_POSE = {0, -73, 180, 0, 0, 0};
+-    const float DEFAULT_JOINT_SPEED = 30;  // degree/s
++    const DOF6Kinematic::Joint6D_t REST_POSE = {0, -75, 180, 0, 0, 0};
++    const float DEFAULT_JOINT_SPEED = 80;  // degree/s
+     const DOF6Kinematic::Joint6D_t DEFAULT_JOINT_ACCELERATION_BASES = {150, 100, 200, 200, 200, 200};
+-    const float DEFAULT_JOINT_ACCELERATION_LOW = 30;    // 0~100
++    const float DEFAULT_JOINT_ACCELERATION_LOW = 5;    // 0~100
+     const float DEFAULT_JOINT_ACCELERATION_HIGH = 100;  // 0~100
+     const CommandMode DEFAULT_COMMAND_MODE = COMMAND_TARGET_POINT_INTERRUPTABLE;
+@@ -203,8 +203,8 @@
+     float jointSpeed = DEFAULT_JOINT_SPEED;
+     float jointSpeedRatio = 1;
+-    DOF6Kinematic::Joint6D_t dynamicJointSpeeds = {1, 1, 1, 1, 1, 1};
++    DOF6Kinematic::Joint6D_t dynamicJointSpeeds = {0.5f, 0.5f, 0.5f, 1.5f, 1.5f, 1.5f};
+     DOF6Kinematic* dof6Solver;
+     bool isEnabled = false;
+-    bool isRGBEnabled = false;
++    bool isRGBEnabled = true;
+     uint32_t rgbMode = 0;
+ };
+--- auk/UserApp/protocols/ascii_protocol.cpp
++++ inverse3_v3/UserApp/protocols/ascii_protocol.cpp
+@@ -34,4 +34,12 @@
+             dummy.SetEnable(false);
+             Respond(_responseChannel, "Disabled ok");
++        } else if (s.find("OPEN") != std::string::npos)
++        {
++            dummy.hand->SetAngle(30);
++            Respond(_responseChannel, "30 ok");
++        } else if (s.find("CLOSE") != std::string::npos)
++        {
++            dummy.hand->SetAngle(0);
++            Respond(_responseChannel, "0 ok");
+         }
+     } else if (_cmd[0] == '#')

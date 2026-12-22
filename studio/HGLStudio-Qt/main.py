@@ -1,0 +1,385 @@
+import os
+# Only small 3x3/4x4 matrix operations. Avoid allocating a pool per CPU core.
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+
+from PySide6.QtWidgets import QStackedWidget,QTabBar
+from finish import Panel,transport_icon
+from brand import signature
+from panels import Lab
+from workspace_pages import Points,Diagnostics
+from telemetry import Frames,raw_rows
+import csv,sys,time,bisect
+from datetime import datetime
+from pathlib import Path
+from PySide6.QtCore import Qt,QTimer,QSignalBlocker
+from PySide6.QtGui import QFontDatabase,QFont,QIcon
+from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QSlider,QDoubleSpinBox,QHBoxLayout,QVBoxLayout,QCheckBox,QFrame,QFileDialog,QMessageBox,QSizePolicy)
+from viewport import View,tip,np,ROOT
+from reference_fk import fk,candidate,observed,q as historic
+from monitor import Monitor,FRAME_AGE
+from economic import HOME,LIMITS,INIT,axis_state,warning,require_pose,CACHE_NOTICE
+from controller_pose import controller_fk
+from pose_check import PoseCheck,diff
+def validate():
+ rng=np.random.default_rng(77);err=0
+ lo,hi=zip(*LIMITS)
+ for v in [HOME,historic,*rng.uniform(lo,hi,(499,6)).tolist()]:
+  pose=fk(v,candidate);M=tip(v)
+  err=max(err,float(np.linalg.norm(M[:3,3]-pose[:3])))
+  tol=.82 if abs(M[2,0])>=.9999 else .0001
+  if diff(v,pose)[1]>tol:raise ValueError('末端方向异常')
+ if err>1e-7 or diff(historic,observed)[0]>.03:raise ValueError('模型误差超限')
+ return err
+def row(*items):
+ l=QHBoxLayout();l.setSpacing(8)
+ for i in items:
+  if i is None:l.addStretch()
+  elif isinstance(i,int):l.addSpacing(i)
+  else:l.addWidget(i)
+ return l
+def label(s,name=''):
+ b=QLabel(s);b.setObjectName(name);return b
+def button(s,f,name=''):
+ b=QPushButton(s);b.setObjectName(name);b.clicked.connect(lambda checked=False:f());b.setCursor(Qt.PointingHandCursor);return b
+def check(s,v,f):
+ b=QCheckBox(s);b.setChecked(v);b.toggled.connect(f);return b
+def card(kind=None):
+ w=Panel(kind) if kind else QFrame();w.setObjectName('glass' if kind else 'card');l=QVBoxLayout(w);l.setSpacing(10);l.setContentsMargins(15,12,15,12);return w,l
+def load_csv(path,diagnostic=False):
+ if Path(path).stat().st_size>8000000:raise ValueError()
+ data=Frames();order=list(range(6));clock=None;previous=None;cache=False
+ with open(path,encoding='utf-8-sig',newline='') as f:
+  for i,r in enumerate(csv.reader(f)):
+   if i==0 and r and r[0].strip().lower().startswith('time'):
+    if r[-1]=='cache_status':
+     cache=True;r=r[:-1]
+    names=[v.strip().lower().removesuffix('_deg') for v in r[1:]]
+    axes=[f'j{n}' for n in range(1,7)]
+    if r[0].strip().lower() not in ('time','time_s','timestamp') or sorted(names)!=axes:
+     raise ValueError('表头需为 time、time_s 或 timestamp，及不重复的 J1 至 J6 角度列')
+    order=[names.index(axis) for axis in axes]
+    continue
+   if cache:
+    if len(r)!=8 or r[-1]!=CACHE_NOTICE:raise ValueError('缓存标识无效')
+    r=r[:-1]
+   if len(r)!=7 or len(data)>=50000:raise ValueError()
+   try:t=float(r[0]);kind='seconds'
+   except ValueError:
+    dt=datetime.fromisoformat(r[0]);kind='local' if dt.tzinfo is None else 'absolute'
+    t=dt.timestamp()
+   if not data:start=t;clock=kind
+   if kind!=clock:raise ValueError('时间列混用了不同的时间格式')
+   t-=start;v=[float(r[1+k]) for k in order]
+   if not 0<=t<=86400 or (previous is not None and t<=previous) or not all(abs(x)<=3600 for x in v):raise ValueError()
+   if previous is not None and not np.isfinite(7200.0/(t-previous)):raise ValueError("时间间隔过小")
+   if not diagnostic:require_pose(v,f'第 {i+1} 行')
+   data.append((t,v));previous=t
+ if not data:raise ValueError()
+ return data
+class Studio(QWidget):
+ def __init__(self):
+  super().__init__();self.setWindowTitle('rimi   /   六轴姿态工作台   ·   2.5')
+  self.setWindowIcon(QIcon(str(ROOT/'arm.ico')))
+  self.resize(1360,850);self.setMinimumSize(1060,700)
+  self.check_pending=False;self.sessions=[];self.source="离线";self.worker=None;self.frames=[];self.t=0;self.log=Frames();self.last=0
+  self.playTimer=QTimer(self);self.playTimer.timeout.connect(self.tick)
+  self.watch=QTimer(self);self.watch.timeout.connect(self.timeout)
+  self.view=View();self.view.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding)
+  outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(0)
+  header=QFrame();header.setObjectName('header');header.setFixedHeight(73)
+  self.status=label('●  离线仿真','status');self.connectBtn=button('只读连接',self.connect,'primary')
+  logo=label('','logo');logo.setPixmap(signature());logo.setAccessibleName('rimi');logo.setToolTip('rimi  2.5')
+  nav=QTabBar();nav.setExpanding(False);nav.setDrawBase(False);nav.setCursor(Qt.PointingHandCursor)
+  for item in ['三维姿态','点位编排','离线调参','曲线与诊断']:nav.addTab(item)
+  bar=row(8,logo,None,nav,None,self.status,4,label('COM4  /  115200','subtitle'),5,self.connectBtn,8)
+  header.setLayout(bar);outer.addWidget(header)
+  self.tabs=QStackedWidget();outer.addWidget(self.tabs,1)
+  self.tabs.currentChanged.connect(nav.setCurrentIndex);nav.currentChanged.connect(self.tabs.setCurrentIndex)
+  stage=QWidget();self.tabs.addWidget(stage)
+  body=QHBoxLayout(stage);body.setContentsMargins(16,0,16,16);body.setSpacing(14)
+  left=QVBoxLayout();left.setSpacing(12);body.addLayout(left,7)
+  right=QVBoxLayout();right.setSpacing(12);body.addLayout(right,3)
+  w,l=card('stage');left.addWidget(w,1)
+  self.ref=button('设为参考',self.reference)
+  l.addLayout(row(label('姿态视图','heading'),None,self.ref,*[button(n,lambda i=i:self.view.reset(i)) for i,n in enumerate(['复位视角','正视','侧视','俯视'])]))
+  l.addWidget(self.view,1)
+  self.shell=check('装饰外壳',True,lambda x:self.toggle('shell',x))
+  l.addLayout(row(self.shell,check('固件轴线',False,lambda x:self.toggle('guides',x)),check('轴号',True,lambda x:self.toggle('labels',x)),check('网格',True,lambda x:self.toggle('grid',x)),None,label('左键旋转   右键平移   滚轮缩放','muted')))
+  w,l=card();left.addWidget(w)
+  self.selfBtn=button('模型自检',self.selftest);self.verify=button('历史帧校验',self.compare)
+  self.detailBtn=button('核对详情',self.details);self.detailBtn.setEnabled(False)
+  l.addLayout(row(label('末端位姿','heading'),label('本地估算 · 不含夹爪','muted'),None,self.selfBtn,self.verify,self.detailBtn))
+  nums=row();self.values=[]
+  for i,n in enumerate(['X','Y','Z','RX','RY','RZ']):
+   box=QFrame();box.setObjectName('val');bl=QVBoxLayout(box);bl.setContentsMargins(9,5,6,6);bl.setSpacing(3)
+   bl.addWidget(label(n+('   mm' if i<3 else '   °'),'muted'));b=label('0.00','number');bl.addWidget(b);nums.addWidget(box,1);self.values.append(b)
+  l.addLayout(nums)
+  self.msg=label('离线仿真   /   滑块与轨迹仅改变模型，不发送运动指令。','result');self.msg.setWordWrap(True);l.addWidget(self.msg)
+  w,l=card('deck');right.addWidget(w,1);w.setMinimumWidth(350);l.setSpacing(5)
+  self.jtitle=label('关节仿真','deck');reset=button('L 形示例',self.home)
+  self.rest=button('收纳参考',self.resting)
+  self.rest.setToolTip('启动缓存 [0, -75, 180, 0, 0, 0]  ·  仅离线展示')
+  reset.setToolTip('L 形 [0, 0, 90, 0, 0, 0]  ·  仅离线展示')
+  l.addLayout(row(self.jtitle,None,reset,self.rest));l.addStretch(1);self.disable=[reset,self.rest,self.selfBtn];self.ctrl=[];self.states=[]
+  for i,n in enumerate(['基座','肩部','肘部','前臂','手腕','末端']):
+   s=QSlider(Qt.Horizontal);s.setMinimumWidth(80);s.setSingleStep(10);s.setPageStep(100);s.setRange(*(v*100 for v in LIMITS[i]))
+   b=QDoubleSpinBox();b.setRange(*LIMITS[i]);b.setDecimals(2);b.setButtonSymbols(QDoubleSpinBox.NoButtons);b.setAlignment(Qt.AlignRight);b.setKeyboardTracking(False);b.setFixedWidth(77)
+   s.valueChanged.connect(lambda v,i=i:self.edit(i,v/100));b.valueChanged.connect(lambda v,i=i:self.edit(i,v))
+   self.ctrl.append((s,b));self.disable.extend([s,b])
+   state=label(n,'axis');self.states.append((state,n));state.setToolTip(f'J{i+1}  {LIMITS[i][0]}° … {LIMITS[i][1]}°')
+   l.addLayout(row(label('J'+str(i+1),'joint'),state,s,b,label('°','muted')),1)
+  self.hint=label('','hint');self.hint.setWordWrap(True);l.addWidget(self.hint)
+  w,l=card('glass');right.addWidget(w);self.tt=label('轨迹仿真','heading')
+  imp=button('导入 CSV',self.importCSV);self.save=button('导出',self.exportCSV)
+  l.addLayout(row(self.tt,None,imp,self.save))
+  self.play=button('播放',self.start,'primary');self.seek=QSlider(Qt.Horizontal);self.seek.setRange(0,10000);self.seek.valueChanged.connect(self.scrub);self.duration=label('0.0 s','muted')
+  l.addLayout(row(self.play,self.seek,self.duration))
+  add=button('记录关键帧',self.add);clear=button('清空',self.clear);demo=button('示例',self.demo)
+  self.count=label('','muted');l.addLayout(row(add,clear,demo,None,self.count))
+  self.addBtn=add;self.disable.extend([imp,self.play,self.seek,add,clear,demo])
+  note=label('经济款  inverse3_v3   /   版本未回读\n各轴在线、使能未知。断开监视不会停机。','note');note.setWordWrap(True);right.addWidget(note)
+  self.lab=Lab();self.points=Points(self);self.diag=Diagnostics(self)
+  self.tabs.addWidget(self.points)
+  self.tabs.addWidget(self.lab)
+  self.tabs.addWidget(self.diag)
+  self.disable.extend([self.points.runBtn,self.points.openBtn,self.points.copyBtn])
+  self.tabs.currentChanged.connect(self.page)
+  self.demo()
+ def page(self,i):
+  if i:self.pause()
+  if i==1:self.points.view.shell=self.view.shell;self.points.view.guides=self.view.guides;self.points.view.update()
+  if i==3:self.diag.refresh()
+ def toggle(self,key,x):
+  setattr(self.view,key,x);self.view.update()
+ def editable(self):
+  return not self.worker and not self.view.frozen and self.source in ('离线','点位','示例','手动')
+ def edit(self,i,v):
+  if self.worker:return
+  if not self.editable():
+   self.msg.setText('只读数据不能转为点位，请先选择离线参考姿态。')
+   self.display(self.view.q,self.source);return
+  self.pause();q=self.view.q.copy();q[i]=v
+  try:self.display(q,'手动')
+  except ValueError as exc:self.msg.setText(str(exc))
+ def home(self):
+  if not self.worker:
+   self.pause();self.display(HOME);self.msg.setText('L 形示例   /   仅供离线预览')
+ def resting(self):
+  if not self.worker:
+   self.pause();self.display(INIT);self.msg.setText('收纳参考   /   主控启动缓存，未测量实体姿态')
+ def display(self,v,source='离线'):
+  if self.worker and source!="主控缓存":return
+  raw=source in ('主控缓存','历史帧','冻结')
+  if not raw:require_pose(v)
+  if not self.worker:self.status.setText('●  已断开' if source=='冻结' else '●  离线仿真')
+  self.source=source
+  if not raw:self.detailBtn.setEnabled(False)
+  self.view.frozen=source=='冻结';self.view.q=list(v)
+  self.view.source=source
+  if not self.worker and not raw:self.msg.setText(source+'   /   仅在本地仿真，不发送运动指令。')
+  for i,((s,b),x,(a,c),(state,name)) in enumerate(zip(self.ctrl,v,LIMITS,self.states)):
+   with QSignalBlocker(s),QSignalBlocker(b):
+    k=round(x*100);s.setRange(min(k,a*100),max(k,c*100));s.setValue(k)
+    b.setRange(min(x,a),max(x,c));b.setValue(x)
+   for ctrl in (s,b):ctrl.setEnabled(self.editable())
+   state.setText(axis_state(i,x) if raw else name)
+   b.setStyleSheet('color:#a12519;background:#ffddd4' if x<a or x>c else
+                   'color:#714412;background:#fff0ca' if raw and axis_state(i,x)=='临界' else '')
+  self.points.copyBtn.setEnabled(self.editable())
+  self.addBtn.setEnabled(self.editable() and not self.trackSource.startswith('导入'))
+  pose=controller_fk(v)
+  for b,x in zip(self.values,pose):b.setText(f'{x if abs(x)>.005 else 0:.2f}')
+  text=warning(v,pose)
+  if raw:
+   if any(axis_state(i,x)=='临界' for i,x in enumerate(v)):
+    text='临界值有约 ±0.005° 舍入误差。'+text
+   text='逐轴反馈年龄未知，初值可能来自缺轴。'+text
+  self.hint.setText(text or '回读角直映   /   关节范围按主控配置')
+  self.jtitle.setText(source if raw or source=='导入 CSV' else '关节仿真')
+  self.view.update()
+ def reference(self):
+  if self.view.ref is None and self.view.frozen:return
+  self.view.ref=self.view.q.copy() if self.view.ref is None else None
+  self.ref.setText('移除参考' if self.view.ref else '设为参考');self.view.update()
+ def selftest(self):
+  self.pause()
+  try:self.msg.setText(f'501 组正解对照通过   ·   最大位置差 {validate():.2e} mm   /   仅验证模型')
+  except ValueError as e:self.msg.setText(str(e))
+ def compare(self):
+  if self.worker:
+   if self.worker.stop.is_set() or self.view.frozen or not self.verify.isEnabled() or time.monotonic()-self.last>FRAME_AGE:return
+   self.check_pending=True;self.diag.lastcheck='正在等待静态采样…';self.worker.check.set();self.verify.setEnabled(False);self.msg.setText('等待静态采样…')
+  else:
+   self.pause();self.display(historic,'历史帧')
+   self.history=PoseCheck((),historic,observed,historic,(),'历史帧')
+   self.msg.setText(self.history.result);self.detailBtn.setEnabled(True)
+ def details(self):
+  if self.source=='历史帧' and not self.worker:self.diag.show_detail(self.history)
+  elif getattr(self,'session',None):self.diag.details(self.session)
+ def progress(self):
+  data=self.log if self.worker else self.frames;t=(data[-1][0] if data else 0) if self.worker else self.t
+  with QSignalBlocker(self.seek):self.seek.setValue(round(10000*t/data[-1][0]) if data and data[-1][0] else 0)
+  self.count.setText(f'{len(data)} 帧');self.duration.setText(f'{t:.1f} s')
+ def pause(self):
+  self.playTimer.stop();self.play.setText('播放');self.play.setIcon(transport_icon(False));self.view.moving=False;self.view.update()
+ def demo(self):
+  if self.worker:return
+  self.pause();self.trackSource="离线示例 · 非实测";self.frames=[(2*i,v.copy()) for i,v in enumerate([HOME,[35,22,72,30,25,60],[-25,15,110,-35,-40,-65],HOME])];self.showtime(0)
+ def add(self):
+  if not self.editable():return
+  require_pose(self.view.q)
+  if self.trackSource.startswith('导入'):
+   self.msg.setText('请先清空导入轨迹，再记录离线关键帧。');return
+  self.pause();self.trackSource="离线编辑 · 关键帧";self.t=self.frames[-1][0]+2 if self.frames else 0;self.frames.append((self.t,self.view.q.copy()));self.progress()
+ def clear(self):
+  if self.worker:return
+  self.pause();self.trackSource="离线轨迹";self.frames=[];self.t=0;self.progress();self.home()
+ def start(self):
+  if self.worker:return
+  if self.playTimer.isActive():self.pause();return
+  if len(self.frames)<2:self.msg.setText('播放至少需要两个关键帧');return
+  if self.t>=self.frames[-1][0]:self.t=0
+  self.startTime=time.monotonic()-self.t;self.play.setText('暂停');self.play.setIcon(transport_icon(True));self.view.moving=True;self.playTimer.start(32)
+ def tick(self):
+  if self.worker or not self.playTimer.isActive() or not self.frames:return
+  self.showtime(time.monotonic()-self.startTime)
+  if self.t>=self.frames[-1][0]:self.pause()
+ def scrub(self,value):
+  if self.worker:return
+  self.pause()
+  if self.frames:self.showtime(value*self.frames[-1][0]/10000)
+ def showtime(self,t):
+  if self.worker or not self.frames:return
+  self.t=max(0,min(t,self.frames[-1][0]));i=bisect.bisect_left(self.frames,self.t,key=lambda p:p[0])
+  a,x=self.frames[max(0,i-1)];b,y=self.frames[i];u=(self.t-a)/(b-a or 1)
+  self.display(y if u==1 else [v+(w-v)*u for v,w in zip(x,y)],'导入 CSV' if self.trackSource.startswith('导入') else '离线');self.progress()
+ def import_record(self):
+  path=QFileDialog.getOpenFileName(self,'导入原始记录','','只读记录 (*.csv)')[0]
+  if not path:return
+  try:data=load_csv(path,diagnostic=True)
+  except (ValueError,OSError,OverflowError,csv.Error):
+   QMessageBox.warning(self,'载入失败','需要单调递增时间及六个有限角度。');return
+  session={'name':Path(path).stem,'data':data,'checks':[],'instance':'','reason':'导入记录 · 非实时','summary':'仅供分析，不可采点'}
+  self.sessions.append(session);self.diag.add_session(session)
+ def importCSV(self):
+  if self.worker:return
+  self.pause();path=QFileDialog.getOpenFileName(self,'导入轨迹','','轨迹 (*.csv)')[0]
+  if not path:return
+  try:self.frames=load_csv(path);self.trackSource="导入 CSV · 离线数据";self.showtime(0);self.msg.setText('已导入轨迹，仅离线回放')
+  except (ValueError,OSError,OverflowError,csv.Error) as exc:self.msg.setText(str(exc) if any(k in str(exc) for k in ('越界','表头','时间')) else 'CSV 格式错误，需递增时间加六个角度')
+ def exportCSV(self):
+  if self.worker:
+   self.diag.export_raw(self.session);return
+  data=self.log if self.worker else self.frames
+  if not data:self.msg.setText('没有可导出的数据');return
+  rows=raw_rows(data);count=len(data)
+  path=QFileDialog.getSaveFileName(self,'保存轨迹','rimi.csv','轨迹 (*.csv)')[0]
+  if path:
+   try:
+    with open(path,'w',newline='',encoding='utf-8') as f:
+     w=csv.writer(f);w.writerow(['time_s']+['J%d_deg'%i for i in range(1,7)])
+     w.writerows(rows)
+    self.msg.setText('已保存 '+str(count)+' 帧')
+   except OSError:self.msg.setText('写入失败，请检查文件是否被占用')
+ def connect(self):
+  if self.worker:self.stop();return
+  self.pause()
+  if QMessageBox.question(self,'只读监视 COM4','首次核对关节与位姿，随后只读轮询。串口打开可能复位设备，换行可能结束主控残存指令。\n请确保没有其他接口发令，独立防止误动并支撑负载，清空运动范围且能立即断电。\n断开监视不会停止电机。是否确认连接？',QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
+  self.begin(Monitor())
+ def begin(self,worker):
+  if self.worker:return
+  self.pause()
+  self.check_pending=False;self.diag.lastcheck='等待首次三帧核对';self.detailBtn.setEnabled(False)
+  self.previous=(self.view.q.copy(),self.source)
+  self.worker=worker;self.last=0;self.log=Frames();self.progress()
+  self.session={'name':datetime.now().astimezone().isoformat(timespec='seconds'),'data':self.log,'checks':[],'reason':'监视中','instance':'','epoch':time.monotonic(),'packets':()}
+  self.sessions.append(self.session);self.diag.add_session(self.session)
+  for b in self.disable:b.setEnabled(False)
+  self.view.frozen=True;self.view.update();self.status.setText('●  正在连接');self.connectBtn.setText('断开监视')
+  self.verify.setText('核对缓存');self.verify.setEnabled(False);self.tt.setText('只读采样');self.jtitle.setText('等待核对')
+  self.msg.setText('正在核对 COM4 身份…');self.hint.setText('无法判断各轴在线或使能状态')
+  self.diag.refresh()
+  worker.frame.connect(self.receive);worker.finished.connect(self.finish);self.watch.start(250);worker.start()
+ def receive(self,frame):
+  if not self.worker or self.worker.stop.is_set():return
+  if self.sender() is not None and self.sender() is not self.worker:return
+  stamp,q,test=frame
+  if time.monotonic()-stamp>FRAME_AGE:self.stop('数据过期');return
+  if not self.last:
+   self.epoch=test[2] if test else stamp
+   self.session['epoch']=self.epoch;self.session['instance']=str(self.worker.instance)
+  if test:
+   q0,pose,first,middle,packets,initial=test
+   self.check_pending=False
+   group=PoseCheck((first-self.epoch,middle-self.epoch,stamp-self.epoch),q0,pose,q,packets,'首次核对' if initial else '手动核对')
+   self.session['checks'].append(group)
+   self.detailBtn.setEnabled(True)
+   self.diag.lastcheck=group.result;self.msg.setText(group.result)
+   if group.mismatch or group.moving:
+    if group.mismatch or initial:
+     self.stop('疑似错帧，已隔离' if group.mismatch else '首次采样变化，无法核对')
+    else:
+     self.verify.setEnabled(True);self.diag.progress()
+    return
+   self.log.append((first-self.epoch,q0))
+  elif not self.last:
+   self.stop('缺少首次三帧核对');return
+  self.verify.setEnabled(not self.check_pending)
+  self.status.setText('●  只读监视');self.last=stamp;self.log.append((stamp-self.epoch,q))
+  self.display(q,'主控缓存');self.progress()
+  if len(self.log)>=50000:self.stop('已保存到内存上限 50000 帧，请导出')
+  if self.tabs.currentIndex()==3 and self.diag.selected() is self.session:
+   if test or len(self.log)<5000 or len(self.log)%5==0:self.diag.refresh()
+ def timeout(self):
+  w=self.worker
+  if not w or w.stop.is_set() or w.isFinished():return
+  now=time.monotonic()
+  if now>w.deadline+.10:self.stop(w.phase+'超时');return
+  if self.last and now-self.last>FRAME_AGE and not self.view.frozen:
+   self.verify.setEnabled(False);self.view.frozen=True;self.view.update()
+   self.status.setText('●  等待完整帧')
+  if self.tabs.currentIndex()==3:self.diag.progress()
+ def stop(self,why='已停止监视'):
+  if not self.worker or self.worker.stop.is_set():return
+  self.worker.reason=why;self.worker.stop.set();self.connectBtn.setEnabled(False);self.verify.setEnabled(False)
+  self.view.frozen=True;self.view.update();self.status.setText('●  断开中');self.diag.progress()
+ def finish(self):
+  self.watch.stop()
+  w=self.worker;self.worker=None;self.connectBtn.setText('只读连接')
+  for b in [*self.disable,self.connectBtn,self.verify]:b.setEnabled(True)
+  self.verify.setText('历史帧校验');self.tt.setText('轨迹仿真')
+  self.session['reason']=w.reason
+  self.session['packets']=tuple(w.recent)
+  self.session['instance']=str(w.instance or '')
+  if self.check_pending:self.diag.lastcheck='核对未完成'
+  self.check_pending=False
+  self.session['summary']=self.diag.lastcheck
+  if self.log:self.display(self.log[-1][1],'冻结')
+  else:self.display(*self.previous)
+  self.detailBtn.setEnabled(bool(self.session['packets'] or self.session['checks']))
+  self.status.setText('●  已断开' if self.view.frozen else '●  离线仿真')
+  self.diag.refresh();self.progress();self.msg.setText(w.reason+'  /  断开监视不会停止电机');w.deleteLater()
+ def closeEvent(self,e):
+  if self.worker:
+   self.worker.stop.set()
+   if not self.worker.wait(2500):e.ignore();return
+  e.accept()
+def app():
+ a=QApplication(sys.argv)
+ a.setApplicationName('rimi');a.setApplicationVersion('2.5')
+ for f in ('msyh.ttc','msyhbd.ttc','consola.ttf','consolab.ttf'):
+  QFontDatabase.addApplicationFont(os.path.join(os.environ.get('WINDIR','C:/Windows'),'Fonts',f))
+ a.setFont(QFont('Microsoft YaHei UI',10))
+ a.setStyleSheet((ROOT/'style.qss').read_text(encoding='utf8'))
+ return a
+if __name__=='__main__':
+ a=app();window=Studio()
+ if '--preview' in sys.argv:
+  window.grab().save('preview.png');window.shell.click();window.grab().save('bare.png');window.shell.click();window.reference();window.compare();window.grab().save('comparison.png')
+  window.reference();window.demo()
+  for i,(_,q) in enumerate(window.frames):
+   window.points.table.setCurrentCell(i,0);window.points.set_angles(q);window.points.store()
+  for i,name in enumerate(['points','lab','diagnostics'],1):
+   window.tabs.setCurrentIndex(i);a.processEvents();window.grab().save(name+'.png')
+ else:
+  screen=a.primaryScreen().availableGeometry();window.resize(min(1360,screen.width()-25),min(850,screen.height()-55));window.show();sys.exit(a.exec())

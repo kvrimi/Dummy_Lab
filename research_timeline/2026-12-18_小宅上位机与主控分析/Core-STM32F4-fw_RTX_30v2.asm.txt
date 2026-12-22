@@ -1,0 +1,525 @@
+01132A  vldr s13, [sp, #0x84]
+01132E  vldr s25, [sp, #0x90]
+011332  vldr s9, [sp, #0x7c]
+011336  vldr s8, [sp, #0x88]
+01133A  vldr s31, [sp, #0x94]
+01133E  vstr s27, [sp, #8]
+011342  vmov.f32 s20, s10
+011346  vmov.f32 s21, s7
+01134A  vstr s15, [sp, #0x24]
+01134E  vstr s13, [sp, #0x28]
+011352  vstr s25, [sp, #0x2c]
+011356  vmov.f32 s28, s9
+01135A  vmov.f32 s29, s8
+01135E  vstr s31, [sp]
+011362  b.w #0x10802
+011366  bl #0x29ed0
+01136A  vmov.f32 s14, #1.000000e+00
+01136E  vcmp.f32 s27, s14
+011372  vmrs apsr_nzcv, fpscr
+011376  vmov.f32 s31, s0
+01137A  vneg.f32 s19, s0
+01137E  beq.w #0x10dfc
+011382  vmov.f32 s14, #-1.000000e+00
+011386  vcmp.f32 s27, s14
+01138A  vmrs apsr_nzcv, fpscr
+01138E  beq.w #0x10dfc
+011392  vldr s23, [sp, #0x30]
+011396  vmov.f32 s1, s26
+01139A  vmov.f32 s0, s23
+01139E  bl #0x29f28
+0113A2  vneg.f32 s1, s26
+0113A6  vmov.f32 s24, s0
+0113AA  vneg.f32 s0, s23
+0113AE  bl #0x29f28
+0113B2  vldr s23, [sp, #0x10]
+0113B6  vmov.f32 s26, s0
+0113BA  vneg.f32 s1, s23
+0113BE  vldr s0, [sp, #0x18]
+0113C2  bl #0x29f28
+0113C6  vldr s15, [sp, #0x18]
+0113CA  vmov.f32 s27, s0
+0113CE  vmov.f32 s1, s23
+0113D2  vneg.f32 s0, s15
+0113D6  bl #0x29f28
+0113DA  vmov.f32 s14, s0
+0113DE  b #0x11270
+0113E0  vldr s14, [sl, #0xac]
+0113E4  vldr s12, [sl, #0xb4]
+0113E8  vsub.f32 s13, s14, s12
+0113EC  vmov.f32 s11, #5.000000e-01
+0113F0  vadd.f32 s13, s13, s27
+0113F4  vmul.f32 s16, s17, s16
+0113F8  vmul.f32 s13, s13, s11
+0113FC  vdiv.f32 s0, s13, s16
+011400  vmov.f32 s13, #1.000000e+00
+011404  vcmpe.f32 s0, s13
+011408  vmrs apsr_nzcv, fpscr
+01140C  blt #0x1147e
+01140E  vldr s16, [pc, #0xd8]
+011412  vadd.f32 s14, s14, s12
+011416  vmov.f32 s13, #5.000000e-01
+01141A  vsub.f32 s14, s14, s27
+01141E  vmul.f32 s17, s17, s22
+011422  vmul.f32 s14, s14, s13
+011426  vdiv.f32 s0, s14, s17
+01142A  vmov.f32 s14, #1.000000e+00
+01142E  vcmpe.f32 s0, s14
+011432  vmrs apsr_nzcv, fpscr
+011436  blt #0x114c0
+011438  vldr s14, [pc, #0xac]
+01143C  vldr s13, [pc, #0xac]
+011440  vldr s12, [sl, #0xbc]
+011444  vldr s10, [pc, #0xa8]
+011448  vadd.f32 s13, s19, s13
+01144C  cmp.w sb, #0
+011450  beq #0x114a6
+011452  vsub.f32 s11, s12, s10
+011456  vadd.f32 s12, s12, s10
+01145A  vadd.f32 s9, s16, s13
+01145E  vadd.f32 s11, s11, s14
+011462  vsub.f32 s13, s13, s16
+011466  vsub.f32 s14, s12, s14
+01146A  vstr s9, [sp, #0x64]
+01146E  vstr s11, [sp, #0x68]
+011472  vstr s13, [sp, #0x6c]
+011476  vstr s14, [sp, #0x70]
+01147A  b.w #0x109dc
+01147E  vmov.f32 s13, #-1.000000e+00
+011482  vcmpe.f32 s0, s13
+011486  vmrs apsr_nzcv, fpscr
+01148A  bls #0x114d8
+01148C  vstr s12, [sp, #0x10]
+011490  vstr s14, [sp, #4]
+011494  bl #0x29ed0
+011498  vldr s14, [sp, #4]
+01149C  vldr s12, [sp, #0x10]
+0114A0  vmov.f32 s16, s0
+0114A4  b #0x11412
+0114A6  vadd.f32 s11, s12, s10
+0114AA  vsub.f32 s12, s12, s10
+0114AE  vsub.f32 s9, s13, s16
+0114B2  vsub.f32 s11, s11, s14
+0114B6  vadd.f32 s13, s16, s13
+0114BA  vadd.f32 s14, s12, s14
+0114BE  b #0x1146a
+0114C0  vmov.f32 s14, #-1.000000e+00
+0114C4  vcmpe.f32 s0, s14
+0114C8  vmrs apsr_nzcv, fpscr
+0114CC  bls #0x114de
+0114CE  bl #0x29ed0
+0114D2  vmov.f32 s14, s0
+0114D6  b #0x1143c
+0114D8  vldr s16, [pc, #0x14]
+0114DC  b #0x11412
+0114DE  vldr s14, [pc, #0x10]
+0114E2  b #0x1143c
+0114E4  nop.w 
+0114E8  movs r0, r0
+0114EA  movs r0, r0
+0114EC  lsrs r3, r3, #0x1f
+0114EE  subs r7, #0xc9
+0114F0  lsrs r3, r3, #0x1f
+0114F2  eors r1, r1
+0114F4  stc p0, c10, [sp, #0x2d4]
+0114F8  stm r6!, {r0, r1, r2, r4, r5, r6, r7}
+0114FA  subs r6, #0xb0
+0114FC  vldr s10, [r1]
+011500  vldr s4, [r2]
+011504  vldr s11, [r1, #4]
+011508  vldr s5, [r2, #4]
+01150C  vldr s12, [r1, #8]
+011510  vldr s6, [r2, #8]
+011514  vldr s13, [r1, #0xc]
+011518  vldr s7, [r2, #0xc]
+01151C  vldr s14, [r1, #0x10]
+011520  vldr s8, [r2, #0x10]
+011524  vldr s15, [r1, #0x14]
+011528  vldr s9, [r2, #0x14]
+01152C  vsub.f32 s10, s10, s4
+011530  vsub.f32 s11, s11, s5
+011534  vsub.f32 s12, s12, s6
+011538  vsub.f32 s13, s13, s7
+01153C  vsub.f32 s14, s14, s8
+011540  vsub.f32 s15, s15, s9
+011544  vstr s10, [r0]
+011548  vstr s11, [r0, #4]
+01154C  vstr s12, [r0, #8]
+011550  vstr s13, [r0, #0xc]
+011554  vstr s14, [r0, #0x10]
+011558  vstr s15, [r0, #0x14]
+01155C  bx lr
+01155E  nop 
+011560  push.w {r3, r4, r5, r6, r7, r8, sb, sl, fp, lr}
+011564  mov r4, r0
+011566  movs r3, #0
+011568  vpush {d8}
+01156C  str r3, [r4, #4]
+01156E  str r3, [r4, #0x14]
+011570  str r3, [r4, #0x20]
+011572  str r3, [r4, #0x24]
+011574  str r3, [r4, #0x28]
+011576  ldr r3, [pc, #0x298]
+011578  str r3, [r4, #0x48]
+01157A  ldr r3, [pc, #0x298]
+01157C  str r3, [r4, #0x4c]
+01157E  vldr s17, [pc, #0x298]
+011582  ldr r5, [pc, #0x298]
+011584  ldr r3, [pc, #0x298]
+011586  ldr r2, [pc, #0x29c]
+011588  str r5, [r4, #0x18]
+01158A  vmov.f32 s16, #1.000000e+00
+01158E  movs r5, #0
+011590  str r3, [r4, #0x2c]
+011592  ldr r0, [pc, #0x294]
+011594  ldr r3, [pc, #0x294]
+011596  str r2, [r4, #0x34]
+011598  str r2, [r4, #0x38]
+01159A  str r2, [r4, #0x44]
+01159C  str r0, [r4, #0x3c]
+01159E  str r0, [r4, #0x40]
+0115A0  strb r5, [r4, #8]
+0115A2  vstr s16, [r4, #0xc]
+0115A6  vstr s16, [r4, #0x10]
+0115AA  vstr s17, [r4, #0x1c]
+0115AE  str r3, [r4, #0x30]
+0115B0  add.w ip, r4, #0x14
+0115B4  mov r6, r1
+0115B6  mov fp, ip
+0115B8  mov sl, ip
+0115BA  ldm.w ip!, {r0, r1, r2, r3}
+0115BE  mov.w sb, #2
+0115C2  add.w r8, r4, #0x54
+0115C6  str r4, [r4]
+0115C8  strb.w sb, [r4, #0x50]
+0115CC  stm.w r8!, {r0, r1, r2, r3}
+0115D0  ldm.w ip, {r0, r1}
+0115D4  stm.w r8, {r0, r1}
+0115D8  ldm.w fp!, {r0, r1, r2, r3}
+0115DC  add.w r7, r4, #0x6c
+0115E0  stm r7!, {r0, r1, r2, r3}
+0115E2  ldm.w ip, {r0, r1}
+0115E6  stm.w r7, {r0, r1}
+0115EA  ldm.w sl!, {r0, r1, r2, r3}
+0115EE  add.w lr, r4, #0x84
+0115F2  stm.w lr!, {r0, r1, r2, r3}
+0115F6  ldm.w ip, {r0, r1}
+0115FA  movs r2, #0x40
+0115FC  stm.w lr, {r0, r1}
+011600  mov r1, r5
+011602  add.w r0, r4, #0x9c
+011606  bl #0x301a8
+01160A  mov r1, r5
+01160C  movs r2, #0x40
+01160E  strd r5, r5, [r4, #0xe0]
+011612  strd r5, r5, [r4, #0xe8]
+011616  strd r5, r5, [r4, #0xf0]
+01161A  strd r5, r5, [r4, #0xfc]
+01161E  strb.w r5, [r4, #0xdc]
+011622  strb.w sb, [r4, #0xdd]
+011626  str.w r5, [r4, #0xf8]
+01162A  str.w r4, [r4, #0x104]
+01162E  add.w r0, r4, #0x10c
+011632  bl #0x301a8
+011636  mov r2, r5
+011638  movs r1, #0x40
+01163A  movs r0, #0x10
+01163C  bl #0xcc90
+011640  ldr r3, [r4, #0x2c]
+011642  str.w r3, [r4, #0x150]
+011646  ldr r3, [pc, #0x1e8]
+011648  str.w r3, [r4, #0x15c]
+01164C  mov.w r3, #0x100
+011650  ldr r2, [pc, #0x1e0]
+011652  strh.w r3, [r4, #0x174]
+011656  mov.w r1, #0x3f000000
+01165A  movs r3, #3
+01165C  str.w r0, [r4, #0x108]
+011660  str.w r1, [r4, #0x158]
+011664  str.w r2, [r4, #0x160]
+011668  str.w r3, [r4, #0x178]
+01166C  str.w r6, [r4, #0x14c]
+011670  vstr s16, [r4, #0x154]
+011674  vstr s16, [r4, #0x164]
+011678  vstr s16, [r4, #0x168]
+01167C  vstr s16, [r4, #0x16c]
+011680  movs r0, #0x40
+011682  bl #0x2290c
+011686  vldr s1, [pc, #0x1b0]
+01168A  vmov.f32 s2, s17
+01168E  vmov.f32 s0, s16
+011692  mov r3, r5
+011694  mov r2, r5
+011696  mov r1, r6
+011698  mov r7, r0
+01169A  bl #0xf95c
+01169E  str.w r7, [r4, #0xe0]
+0116A2  movs r0, #0x40
+0116A4  bl #0x2290c
+0116A8  mov r3, r5
+0116AA  vldr s2, [pc, #0x190]
+0116AE  vldr s1, [pc, #0x190]
+0116B2  vldr s0, [pc, #0x190]
+0116B6  movs r2, #1
+0116B8  mov r1, r6
+0116BA  mov r5, r0
+0116BC  bl #0xf95c
+0116C0  str.w r5, [r4, #0xe4]
+0116C4  movs r0, #0x40
+0116C6  bl #0x2290c
+0116CA  vldr s2, [pc, #0x17c]
+0116CE  vldr s1, [pc, #0x17c]
+0116D2  vldr s0, [pc, #0x170]
+0116D6  movs r3, #1
+0116D8  mov r2, sb
+0116DA  mov r1, r6
+0116DC  mov r5, r0
+0116DE  bl #0xf95c
+0116E2  str.w r5, [r4, #0xe8]
+0116E6  movs r0, #0x40
+0116E8  bl #0x2290c
+0116EC  vldr s1, [pc, #0x160]
+0116F0  vldr s0, [pc, #0x150]
+0116F4  vmov.f32 s2, s17
+0116F8  movs r3, #1
+0116FA  movs r2, #3
+0116FC  mov r1, r6
+0116FE  mov r5, r0
+011700  bl #0xf95c
+011704  str.w r5, [r4, #0xec]
+011708  movs r0, #0x40
+01170A  bl #0x2290c
+01170E  vldr s1, [pc, #0x128]
+011712  vldr s0, [pc, #0x130]
+011716  vmov.f32 s2, s17
+01171A  movs r3, #1
+01171C  movs r2, #4
+01171E  mov r1, r6
+011720  mov r5, r0
+011722  bl #0xf95c
+011726  str.w r5, [r4, #0xf0]
+01172A  movs r0, #0x40
+01172C  bl #0x2290c
+011730  vldr s2, [pc, #0x120]
+011734  vldr s1, [pc, #0x120]
+011738  vldr s0, [pc, #0x108]
+01173C  movs r3, #1
+01173E  movs r2, #5
+011740  mov r1, r6
+011742  mov r5, r0
+011744  bl #0xf95c
+011748  str.w r5, [r4, #0xf4]
+01174C  movs r0, #0x40
+01174E  bl #0x2290c
+011752  vldr s1, [pc, #0xe4]
+011756  vmov.f32 s2, s17
+01175A  vmov.f32 s0, #3.000000e+01
+01175E  movs r3, #1
+011760  movs r2, #6
+011762  mov r1, r6
+011764  mov r5, r0
+011766  bl #0xf95c
+01176A  str.w r5, [r4, #0xf8]
+01176E  movs r0, #0x50
+011770  bl #0x2290c
+011774  vldr s2, [pc, #0xe4]
+011778  vldr s1, [pc, #0xe4]
+01177C  vmov.f32 s0, #8.000000e+00
+011780  movs r3, #0
+011782  mov r1, r6
+011784  movs r2, #7
+011786  mov r5, r0
+011788  bl #0xf95c
+01178C  ldr r3, [pc, #0xd4]
+01178E  str r3, [r5, #0x44]
+011790  ldr r1, [pc, #0xd4]
+011792  ldr r2, [pc, #0xd8]
+011794  str.w r5, [r4, #0x100]
+011798  movs r3, #0
+01179A  str r1, [r5, #0x40]
+01179C  str r2, [r5, #0x48]
+01179E  strb.w r3, [r5, #0x4c]
+0117A2  movs r0, #0xc0
+0117A4  bl #0x2290c
+0117A8  vldr s5, [pc, #0xc4]
+0117AC  vldr s4, [pc, #0xc4]
+0117B0  vldr s3, [pc, #0xc4]
+0117B4  vldr s2, [pc, #0xc4]
+0117B8  vldr s1, [pc, #0xc4]
+0117BC  vldr s0, [pc, #0xc4]
+0117C0  mov r5, r0
+0117C2  bl #0xfe2c
+0117C6  vpop {d8}
+0117CA  mov r0, r4
+0117CC  str.w r5, [r4, #0x170]
+0117D0  pop.w {r3, r4, r5, r6, r7, r8, sb, sl, fp, pc}
+0117D4  movs r1, #0x40
+0117D6  mov r0, r7
+0117D8  bl #0x22074
+0117DC  bl #0x22078
+0117E0  movs r1, #0xc0
+0117E2  mov r0, r5
+0117E4  bl #0x22074
+0117E8  bl #0x22078
+0117EC  movs r1, #0x50
+0117EE  mov r0, r5
+0117F0  bl #0x22074
+0117F4  bl #0x22078
+0117F8  movs r1, #0x40
+0117FA  mov r0, r5
+0117FC  bl #0x22074
+011800  bl #0x22078
+011804  b #0x117f8
+011806  b #0x117f8
+011808  b #0x117f8
+01180A  b #0x117f8
+01180C  b #0x117f8
+01180E  nop 
+011810  movs r0, r0
+011812  asrs r0, r4
+011814  movs r0, r0
+011816  cmp r2, r0
+011818  movs r0, r0
+01181A  orrs r4, r6
+01181C  movs r0, r0
+01181E  stm r2!, {r1, r2, r4, r7}
+011820  movs r0, r0
+011822  tst r4, r6
+011824  movs r0, r0
+011826  cmn r0, r1
+011828  movs r0, r0
+01182A  muls r0, r1, r0
+01182C  movs r0, r0
+01182E  orrs r6, r2
+011830  ldr r1, [sp, #0x268]
+011832  subs r6, #0x99
+011834  ldm r4!, {r0, r2, r3, r6, r7}
+011836  subs r6, #0x4c
+011838  movs r0, r0
+01183A  stm r3!, {r2, r4, r5}
+01183C  movs r0, r0
+01183E  orrs r2, r5
+011840  movs r0, r0
+011842  stm r3!, {r1, r3, r5}
+011844  movs r0, r0
+011846  rsbs r0, r1, #0
+011848  movs r0, r0
+01184A  cmp r4, r6
+01184C  movs r0, r0
+01184E  stm r2!, {r1, r2, r4, r7}
+011850  movs r0, r0
+011852  tst r4, r1
+011854  movs r0, r0
+011856  cmn r0, r1
+011858  movs r0, r0
+01185A  stm r2!, {r3, r6, r7}
+01185C  movs r0, r0
+01185E  cmn r6, r4
+011860  movs r0, r0
+011862  stm r2!, {r1, r2, r5, r6, r7}
+011864  movs r0, r0
+011866  stm r2!, {r1, r2, r5, r6, r7}
+011868  adds r3, #0x33
+01186A  subs r7, #0x33
+01186C  movs r0, r0
+01186E  cmn r6, r400F95C  vcvt.u32.f32 s15, s0
+00F960  strb r3, [r0, #0x18]
+00F962  vmov r3, s15
+00F966  strb r2, [r0, #4]
+00F968  movs r2, #0
+00F96A  push {r4}
+00F96C  str r1, [r0, #0x1c]
+00F96E  mov.w r4, #0xc800
+00F972  str r2, [r0, #8]
+00F974  strb r3, [r0, #0x19]
+00F976  movs r2, #0
+00F978  movs r3, #2
+00F97A  movs r1, #8
+00F97C  str r4, [r0]
+00F97E  strd r2, r2, [r0, #0x28]
+00F982  strd r2, r2, [r0, #0x30]
+00F986  strd r1, r2, [r0, #0x38]
+00F98A  ldr r4, [sp], #4
+00F98E  vstr s2, [r0, #0xc]
+00FC80  b.w #0x34ac
+00FC84  ldrb r3, [r0, #0x18]
+00FC86  push {r4, lr}
+00FC88  mov r4, r0
+00FC8A  cbz r3, #0xfc90
+00FC8C  vneg.f32 s0, s0
+00FC90  ldrb r3, [r4, #0x19]
+00FC92  vldr s14, [pc, #0x40]
+00FC96  ldr r0, [r4, #0x1c]
+00FC98  vmov s15, r3
+00FC9C  vcvt.f32.u32 s15, s15
+00FCA0  ldrb r3, [r4, #4]
+00FCA2  vmul.f32 s15, s15, s14
+00FCA6  lsls r3, r3, #7
+00FCA8  vmul.f32 s15, s15, s0
+00FCAC  orr r3, r3, #5
+00FCB0  str r3, [r4, #0x28]
+00FCB2  vmov r3, s15
+00FCB6  movs r2, #1
+00FCB8  strb.w r2, [r4, #0x24]
+00FCBC  str r3, [r4, #0x20]
+00FCBE  bl #0x30a4
+00FCC2  add.w r2, r4, #0x28
+00FCC6  add.w r1, r4, #0x20
+00FCCA  pop.w {r4, lr}
+00FCCE  b.w #0x34ac
+00FCD2  nop 
+00FCD4  lsrs r1, r4, #0xd
+00FCD6  subs r3, #0x36
+00FCD8  ldrb r3, [r0, #0x18]
+00FCDA  push {r4, lr}
+00FCDC  vmov r2, s1
+00FCE0  mov r4, r0
+00FCE2  cbz r3, #0xfce8
+00FCE4  vneg.f32 s0, s0
+00FCE8  ldrb r3, [r4, #0x19]
+00FCEA  vldr s14, [pc, #0x3c]
+00FCEE  str r2, [r4, #0x24]
+00FCF0  vmov s15, r3
+00FCF4  vcvt.f32.u32 s15, s15
+00FCF8  ldrb r3, [r4, #4]
+00FCFA  ldr r0, [r4, #0x1c]
+00FCFC  vmul.f32 s15, s15, s14
+00FD00  lsls r3, r3, #7
+00FD02  vmul.f32 s15, s15, s0
+00FD06  orr r3, r3, #7
+00FD0A  str r3, [r4, #0x28]
+00FD0C  vmov r3, s15
+00FD10  str r3, [r4, #0x20]
+00FD12  bl #0x30a4
+00FD16  add.w r2, r4, #0x28
+00FD1A  add.w r1, r4, #0x20
+00FD1E  pop.w {r4, lr}
+00FD22  b.w #0x34ac
+00FD26  nop 
+00FD28  lsrs r1, r4, #0xd
+00FD2A  subs r3, #0x36
+00FD2C  push {r4, lr}
+00FD2E  ldrb r3, [r0, #4]
+00FD30  mov r4, r0
+00FD32  lsls r3, r3, #7
+00FD34  orr r3, r3, #0x23
+00FD38  ldr r0, [r0, #0x1c]
+00FD3A  str r3, [r4, #0x28]
+00FD3C  bl #0x30a4
+00FD40  add.w r2, r4, #0x28
+00FD44  add.w r1, r4, #0x20
+00FD48  pop.w {r4, lr}
+00FD4C  b.w #0x34ac
+00FD50  ldrb r3, [r0, #0x19]
+00FD52  vldr s13, [pc, #0x24]
+00FD56  strb r1, [r0, #0x1a]
+00FD58  vmov s14, r3
+00FD5C  vcvt.f32.u32 s14, s14
+00FD60  ldrb r3, [r0, #0x18]
+00FD62  vdiv.f32 s15, s0, s14
+00FD66  vmul.f32 s15, s15, s13
+00FD6A  cbz r3, #0xfd70
+00FD6C  vneg.f32 s15, s15
+00FD70  vstr s15, [r0, #8]
+00FD74  bx lr
+00FD76  nop 
