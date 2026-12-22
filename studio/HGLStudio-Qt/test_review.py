@@ -67,6 +67,7 @@ class Device:
         return data
 
 def run(tmp):
+    w.set_mode(main.MODE_CONTROL)
     for ports,expected in [([],None),([('COM4',uid)],uid),([('COM4',uid)]*2,None),
                            ([('COM4',uid.replace('MI_00','MI_01'))],None),([('COM7',uid)],None)]:
         with patch.object(monitor,'present_ports',return_value=ports):
@@ -103,6 +104,7 @@ def run(tmp):
     assert p.data[0]==[2,*main.HOME] and p.meta[0]['source']=='文件导入'
     p.apply(saved['data']['rows'])
     assert p.meta[0]['verified'] is False
+    w.set_mode(main.MODE_READONLY)
     with patch.object(monitor,'identity',side_effect=[uid,uid+'2']):
         w.begin(monitor.Monitor());until(lambda:w.worker is None)
         assert '实例已变化' in w.msg.text() and not calls
@@ -135,9 +137,11 @@ def run(tmp):
     assert '逐轴状态未知' in rows[1][-3] and 'ok ' in rows[1][-4]
     d.export_raw()
     assert main.load_csv(path)==session['data']
+    w.set_mode(main.MODE_CONTROL)
     w.importCSV()
     assert not w.editable() and w.view.q==j1
     w.demo()
+    w.set_mode(main.MODE_READONLY)
     for mode,why in [('busy','打开失败'),('disconnect','设备断开'),('extra','多余数据'),('bad','格式不符'),('timeout','读超时')]:
         Device.mode=mode
         Device.delay=1 if mode=='timeout' else 0

@@ -54,6 +54,7 @@ def check_hover():
         assert len(view._layers)==2
         w.reference();view.grab()
         assert len(view._layers)==1
+        w.set_mode(main.MODE_CONTROL)
         raster.reset_mock()
         w.edit(0,42);view.grab()
         assert raster.called and view.q[0]==42
@@ -121,6 +122,9 @@ def check_monitor():
         worker.run()
     assert sent==[False,True,False,False,False,True,False]
     w.demo();w.start()
+    assert w.playTimer.isActive()
+    w.set_mode(main.MODE_READONLY)
+    assert not w.playTimer.isActive()
     with patch.object(monitor,'identity',return_value=None):
         w.begin(monitor.Monitor())
         assert w.worker.wait(2000)

@@ -36,6 +36,7 @@ QCheckBox::indicator:checked { background:#242129;border:3px solid #edebf4;width
 QTabBar::tab { color:#cdc7d4; padding:8px 16px; border-radius:16px; margin:0 2px; font-weight:bold; }
 QTabBar::tab:hover { background:#47434e; }
 QTabBar::tab:selected { color:#252128; background:#f0ebfa; }
+QTabBar::tab:disabled { color:#a49ead; background:transparent; }
 QComboBox,QSpinBox { border:1px solid #d6d0df; background:#f9f6ff; padding:6px 9px; border-radius:9px; min-width:63px; }
 QComboBox QAbstractItemView { background:#faf8ff;selection-background-color:#423654;selection-color:white; }
 QTableWidget { background:#f7f5fc;alternate-background-color:#eae6f3;gridline-color:#ddd8e9; border:1px solid #dad4e1;border-radius:9px;selection-background-color:#d9efa0;selection-color:#282330; }
@@ -55,6 +56,8 @@ QPushButton#posePreset:hover { background:#ffffff; }
 QStackedWidget#motionControls { background:#f0edf7; border-radius:12px; }
 QStackedWidget#motionControls QDoubleSpinBox { background:#ffffff; border-color:#b3a9c5; padding:1px 5px; border-radius:7px; }
 QStackedWidget#motionControls QDoubleSpinBox:focus { border-color:#704597; }
+QStackedWidget#motionControls QDoubleSpinBox:disabled { background:#f0edf7; border-color:transparent; }
+QStackedWidget#motionControls QSlider::handle:horizontal:disabled { background:transparent; width:0; }
 QStackedWidget#motionControls QPushButton { background:#ded7ed; padding:3px 5px; border-radius:8px; }
 QStackedWidget#motionControls QPushButton:hover { background:#cec2e4; }
 QStackedWidget#motionControls QPushButton#primary { background:#242227; padding:4px 5px; }

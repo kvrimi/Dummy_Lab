@@ -48,6 +48,7 @@ def run():
     w.show()
     measure(app,'first paint')
     print('first paint ms',round(1000*(time.perf_counter()-start)))
+    w.set_mode(main.MODE_CONTROL)
     w.reference()
     w.view.moving=True
     for i in range(36):

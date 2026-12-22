@@ -84,6 +84,7 @@ class Studio(QWidget):
   self.setWindowIcon(QIcon(str(ROOT/'arm.ico')))
   self.resize(1360,850);self.setMinimumSize(1060,700)
   self.mode=MODE_READONLY;self.sim=ControlSimulator(HOME);self.simAnim=None
+  self.offlinePose=(HOME.copy(),'离线')
   self.simTimer=QTimer(self);self.simTimer.timeout.connect(self.sim_tick)
   self.check_pending=False;self.sessions=[];self.source="离线";self.worker=None;self.frames=[];self.t=0;self.log=Frames();self.last=0
   self.playTimer=QTimer(self);self.playTimer.timeout.connect(self.tick)
@@ -91,13 +92,13 @@ class Studio(QWidget):
   self.view=View();self.view.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding)
   outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(0)
   header=QFrame();header.setObjectName('header');header.setFixedHeight(66)
-  self.status=label('●  离线仿真','status');self.connectBtn=button('只读连接',self.connect,'primary')
+  self.status=label('●  未连接','status');self.connectBtn=button('只读连接',self.connect,'primary')
   self.modeReadBtn=QPushButton('只读模式');self.modeReadBtn.setObjectName('modeBtn');self.modeReadBtn.setCheckable(True);self.modeReadBtn.setChecked(True);self.modeReadBtn.setCursor(Qt.PointingHandCursor)
   self.modeCtrlBtn=QPushButton('操控模式');self.modeCtrlBtn.setObjectName('modeBtn');self.modeCtrlBtn.setCheckable(True);self.modeCtrlBtn.setCursor(Qt.PointingHandCursor)
   self.modeReadBtn.clicked.connect(lambda:self.set_mode(MODE_READONLY))
   self.modeCtrlBtn.clicked.connect(lambda:self.set_mode(MODE_CONTROL))
   logo=label('','logo');logo.setPixmap(signature());logo.setAccessibleName('rimi');logo.setToolTip('rimi  2.6')
-  nav=QTabBar();nav.setExpanding(False);nav.setDrawBase(False);nav.setCursor(Qt.PointingHandCursor)
+  nav=self.nav=QTabBar();nav.setExpanding(False);nav.setDrawBase(False);nav.setCursor(Qt.PointingHandCursor)
   for item in ['三维姿态','点位编排','离线调参','曲线与诊断']:nav.addTab(item)
   bar=row(8,logo,6,self.modeReadBtn,self.modeCtrlBtn,None,nav,None,self.status,4,label('COM4 / 115200','subtitle'),5,self.connectBtn,8)
   header.setLayout(bar);outer.addWidget(header)
@@ -122,7 +123,7 @@ class Studio(QWidget):
    box=QFrame();box.setObjectName('val');bl=QVBoxLayout(box);bl.setContentsMargins(9,5,6,6);bl.setSpacing(3)
    bl.addWidget(label(n+('   mm' if i<3 else '   °'),'muted'));b=label('0.00','number');bl.addWidget(b);nums.addWidget(box,1);self.values.append(b)
   l.addLayout(nums)
-  self.msg=label('离线仿真   /   滑块与轨迹仅改变模型，不发送运动指令。','result');self.msg.setWordWrap(True);l.addWidget(self.msg)
+  self.msg=label('','result');self.msg.setWordWrap(True);l.addWidget(self.msg)
   w,l=card('deck');right.addWidget(w,1);w.setMinimumWidth(400);l.setSpacing(4);l.setContentsMargins(15,9,15,9)
   self.jtitle=label('关节仿真','deck');reset=button('L 形示例',self.home,'posePreset')
   self.rest=button('收纳参考',self.resting,'posePreset')
@@ -153,12 +154,12 @@ class Studio(QWidget):
   # Sub-pages inside the right deck: 0 = Joint sliders (always self.ctrl), 1 = Cartesian MoveL
   self.deckStack=QStackedWidget();self.deckStack.setObjectName('motionControls');l.addWidget(self.deckStack,1)
   jPage=QWidget();jl=QVBoxLayout(jPage);jl.setContentsMargins(10,5,10,5);jl.setSpacing(2)
-  self.disable=[reset,self.rest,self.selfBtn];self.ctrl=[];self.states=[]
+  self.ctrl=[];self.states=[]
   for i,n in enumerate(['基座','肩部','肘部','前臂','手腕','末端']):
    s=QSlider(Qt.Horizontal);s.setMinimumWidth(80);s.setSingleStep(10);s.setPageStep(100);s.setRange(*(v*100 for v in LIMITS[i]))
    b=QDoubleSpinBox();b.setRange(*LIMITS[i]);b.setDecimals(2);b.setButtonSymbols(QDoubleSpinBox.NoButtons);b.setAlignment(Qt.AlignRight);b.setKeyboardTracking(False);b.setFixedWidth(94)
    s.valueChanged.connect(lambda v,i=i:self.edit(i,v/100));b.valueChanged.connect(lambda v,i=i:self.edit(i,v))
-   self.ctrl.append((s,b));self.disable.extend([s,b])
+   self.ctrl.append((s,b))
    state=label(n,'axis');self.states.append((state,n));state.setToolTip(f'J{i+1}  {LIMITS[i][0]}° … {LIMITS[i][1]}°')
    jl.addLayout(row(label('J'+str(i+1),'joint'),state,s,b,label('°','muted')),1)
   self.execJBtn=button('执行 MoveJ（模拟）',self.sim_exec_j,'primary');self.execJBtn.setVisible(False)
@@ -186,54 +187,81 @@ class Studio(QWidget):
   imp=button('导入 CSV',self.importCSV);self.save=button('导出',self.exportCSV)
   l.addLayout(row(self.tt,None,imp,self.save))
   self.play=button('播放',self.start,'primary');self.seek=QSlider(Qt.Horizontal);self.seek.setRange(0,10000);self.seek.valueChanged.connect(self.scrub);self.duration=label('0.0 s','muted')
-  l.addLayout(row(self.play,self.seek,self.duration))
+  self.sampleTime=label('采样时长','muted');self.sampleTime.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred)
+  l.addLayout(row(self.play,self.seek,self.sampleTime,self.duration))
   add=button('记录关键帧',self.add);clear=button('清空',self.clear);demo=button('示例',self.demo)
-  self.count=label('','muted');l.addLayout(row(add,clear,demo,None,self.count))
-  self.addBtn=add;self.disable.extend([imp,self.play,self.seek,add,clear,demo])
+  self.sampleCount=label('关节帧数','muted')
+  self.count=label('','muted');l.addLayout(row(add,clear,demo,self.sampleCount,None,self.count))
+  self.addBtn=add
+  self.offlineControls=(reset,self.rest,self.safetyDeck,self.execJBtn,imp,self.play,self.seek,add,clear,demo)
   note=label('经济款  inverse3_v3   /   版本未回读\n各轴在线、使能未知。断开监视不会停机。','note');note.setWordWrap(True);right.addWidget(note)
   self.lab=Lab();self.points=Points(self);self.diag=Diagnostics(self)
   self.tabs.addWidget(self.points)
   self.tabs.addWidget(self.lab)
   self.tabs.addWidget(self.diag)
-  self.disable.extend([self.points.runBtn,self.points.openBtn,self.points.copyBtn,self.points.simRunBtn,self.modeCtrlBtn])
   self.tabs.currentChanged.connect(self.page)
-  self.demo()
+  self._load_demo()
+  self._apply_mode()
+  self.display(HOME,'示意姿态')
+ def can_control(self):
+  return self.mode==MODE_CONTROL and self.worker is None
+ def _apply_mode(self):
+  control=self.can_control()
+  if not control and self.tabs.currentWidget() in (self.points,self.lab):
+   self.tabs.setCurrentIndex(0)
+  for page in (self.points,self.lab):
+   idx=self.tabs.indexOf(page)
+   self.nav.setTabEnabled(idx,control)
+   self.nav.setTabToolTip(idx,'' if control else '请切换至操控模式进行离线编辑')
+   page.setEnabled(control)
+  for widget in self.offlineControls:
+   widget.setVisible(control);widget.setEnabled(control)
+  self.deckStack.setEnabled(control)
+  for _,spin in self.ctrl:spin.setReadOnly(not control)
+  self.sampleTime.setVisible(not control);self.sampleCount.setVisible(not control)
+  self.modeCtrlBtn.setEnabled(self.worker is None)
+  self.connectBtn.setEnabled(not control)
+  self.selfBtn.setEnabled(self.worker is None)
+  self.tt.setText('轨迹仿真' if control else '只读采样')
+  self.save.setText('导出' if control else '导出采样')
+  self._refresh_mode_buttons()
   self._refresh_sim_ui()
+  self.progress()
+  self.diag.records.setItemText(0,'当前离线轨迹' if control else '请选择采样记录')
  def set_mode(self,mode):
-  if mode==self.mode:
+  if mode==self.mode or mode not in (MODE_CONTROL,MODE_READONLY):
    self._refresh_mode_buttons();return
   if mode==MODE_CONTROL and self.worker:
    self._refresh_mode_buttons()
    self.msg.setText('请先断开只读监视，再切换至操控模式。')
    return
-  if mode==MODE_READONLY and self.simAnim is not None:
+  self.pause()
+  if mode==MODE_READONLY:
    self.stop_sim_anim()
-  if mode==MODE_READONLY and self.sim.enabled:
-   self.sim.disable()
-  self.mode=mode
-  is_ctrl=mode==MODE_CONTROL
-  self.safetyDeck.setVisible(is_ctrl)
-  self.execJBtn.setVisible(is_ctrl)
-  if not is_ctrl:
-   self.deckStack.setCurrentIndex(0)
-   self.subJBtn.setChecked(True);self.subLBtn.setChecked(False)
-   self.connectBtn.setEnabled(True)
-   self.jtitle.setText('关节仿真' if not self.worker else self.jtitle.text())
-   self.status.setText('●  离线仿真' if not self.worker else self.status.text())
-   self.msg.setText('只读模式   /   可连接 COM4 实时还原姿态，或离线预览。')
+   if self.sim.enabled:self.sim.disable()
+   if self.editable():self.offlinePose=(self.view.q.copy(),self.source)
   else:
-   self.pause()
+   # Never seed offline controls from a live, frozen or historical reading.
+   self.readPose=(self.view.q.copy(),self.source,self.detailBtn.isEnabled())
+  self.mode=mode
+  self._apply_mode()
+  if self.tabs.currentWidget()==self.diag:self.diag.refresh()
+  if mode==MODE_READONLY:
+   self.set_ctrl_submode(0)
+   q,source,details=self.readPose
+   self.display(q,source)
+   self.detailBtn.setEnabled(details and (source=='历史帧' or bool(getattr(self,'session',None))))
+  else:
+   self.display(*self.offlinePose)
    self.sim.sync_current(self.view.q)
    self.sync_cart_from_view()
-   self.connectBtn.setEnabled(False)
-   self.jtitle.setText('操控模式 · 模拟')
    self.msg.setText('操控模式（离线模拟）   /   实机 TX 已锁定，不会发送串口运动指令。')
-  self._refresh_mode_buttons();self._refresh_sim_ui()
  def _refresh_mode_buttons(self):
   with QSignalBlocker(self.modeReadBtn),QSignalBlocker(self.modeCtrlBtn):
    self.modeReadBtn.setChecked(self.mode==MODE_READONLY)
    self.modeCtrlBtn.setChecked(self.mode==MODE_CONTROL)
  def set_ctrl_submode(self,idx):
+  if idx and not self.can_control():return
   self.deckStack.setCurrentIndex(idx)
   with QSignalBlocker(self.subJBtn),QSignalBlocker(self.subLBtn):
    self.subJBtn.setChecked(idx==0);self.subLBtn.setChecked(idx==1)
@@ -258,8 +286,10 @@ class Studio(QWidget):
   preview=self.sim.last_command or '待机'
   self.cmdPreview.setText(f'[离线模拟 · 未下发] {preview}')
  def sim_speed_changed(self,v):
+  if not self.can_control():return
   self.sim.set_speed(v);self.speedVal.setText(f'{v}%')
  def sim_enable(self):
+  if not self.can_control():return False
   ok,msg=self.sim.enable(self.view.q)
   self.msg.setText(msg);self._refresh_sim_ui()
   return ok
@@ -282,10 +312,12 @@ class Studio(QWidget):
   for sp,val in zip(self.cartSpins,pose):
    with QSignalBlocker(sp):sp.setValue(val)
  def cart_jog(self,idx,sign):
+  if not self.can_control():return
   step=5.0
   sp=self.cartSpins[idx]
   sp.setValue(max(sp.minimum(),min(sp.maximum(),sp.value()+sign*step)))
  def start_sim_move(self,target_q,duration_s,queue=None,from_q=None):
+  if not self.can_control():return
   self.pause()
   start_q=self.sim.current_q.copy() if from_q is None else list(from_q)
   dur=max(0.08,float(duration_s))
@@ -310,6 +342,7 @@ class Studio(QWidget):
     self.stop_sim_anim();self.sync_cart_from_view()
     self.msg.setText('模拟执行完成（实机 TX 已锁定，未下发真实指令）')
  def sim_exec_j(self):
+  if not self.can_control():return
   target=[b.value() for _,b in self.ctrl]
   cur=self.sim.current_q.copy()
   plan=self.sim.prepare_move_j(cur,target)
@@ -317,6 +350,7 @@ class Studio(QWidget):
   if plan.ok and not plan.noop:
    self.start_sim_move(plan.target_q,plan.duration_s,from_q=cur)
  def sim_exec_l(self):
+  if not self.can_control():return
   target_pose=[sp.value() for sp in self.cartSpins]
   cur=self.sim.current_q.copy()
   ok,plan,msg=self.sim.prepare_move_l(cur,target_pose)
@@ -324,10 +358,8 @@ class Studio(QWidget):
   if ok and plan and not plan.noop:
    self.start_sim_move(plan.target_q,plan.duration_s,from_q=cur)
  def execute_points_sim(self,frames):
-  if self.worker:
-   self.msg.setText('只读监视中不可执行模拟点位。');return False
-  if self.mode!=MODE_CONTROL:
-   self.set_mode(MODE_CONTROL)
+  if not self.can_control():
+   self.msg.setText('只读模式不可执行模拟点位。');return False
   if not self.sim.enabled or self.sim.estop:
    self.msg.setText('请先解除急停并点击“使能（模拟）”后再执行点位序列。');return False
   if len(frames)<1:
@@ -351,43 +383,45 @@ class Studio(QWidget):
   self.start_sim_move(first_q,first_dur,queue)
   return True
  def page(self,i):
+  if i in (1,2) and not self.can_control():
+   self.tabs.setCurrentIndex(0);return
   if i:self.pause()
   if i==1:self.points.view.shell=self.view.shell;self.points.view.guides=self.view.guides;self.points.view.update()
   if i==3:self.diag.refresh()
  def toggle(self,key,x):
   setattr(self.view,key,x);self.view.update()
  def editable(self):
-  return not self.worker and not self.view.frozen and self.source in ('离线','点位','示例','手动','操控模拟')
+  return self.can_control() and not self.view.frozen and self.source in ('离线','点位','示例','手动','操控模拟')
  def edit(self,i,v):
-  if self.worker:return
   if not self.editable():
-   self.msg.setText('只读数据不能转为点位，请先选择离线参考姿态。')
-   self.display(self.view.q,self.source);return
+   s,b=self.ctrl[i]
+   with QSignalBlocker(s),QSignalBlocker(b):
+    s.setValue(round(self.view.q[i]*100));b.setValue(self.view.q[i])
+   return
   self.pause();q=self.view.q.copy();q[i]=v
-  if self.mode==MODE_CONTROL:
-   plan=plan_move_j(self.sim.current_q,q,self.sim.speed_pct)
-   self.cmdPreview.setText(f'[离线模拟 · 预览] {plan.command or plan.reason}')
-  try:self.display(q,'操控模拟' if self.mode==MODE_CONTROL else '手动')
+  plan=plan_move_j(self.sim.current_q,q,self.sim.speed_pct)
+  self.cmdPreview.setText(f'[离线模拟 · 预览] {plan.command or plan.reason}')
+  try:self.display(q,'操控模拟')
   except ValueError as exc:self.msg.setText(str(exc))
  def home(self):
-  if not self.worker:
+  if self.can_control():
    self.pause();self.stop_sim_anim();self.display(HOME);self.msg.setText('L 形示例   /   仅供离线预览')
  def resting(self):
-  if not self.worker:
+  if self.can_control():
    self.pause();self.stop_sim_anim();self.display(INIT);self.msg.setText('收纳参考   /   主控启动缓存，未测量实体姿态')
  def display(self,v,source='离线'):
   if self.worker and source!="主控缓存":return
   raw=source in ('主控缓存','历史帧','冻结')
+  if self.mode==MODE_READONLY and not raw and source!='示意姿态':return
   if not raw:require_pose(v)
   if not self.worker and self.mode==MODE_READONLY:
-   self.status.setText('●  已断开' if source=='冻结' else '●  离线仿真')
+   self.status.setText('●  已断开' if source=='冻结' else '●  未连接')
    self.status.setStyleSheet('')
+   self.msg.setText('只读模式   /   '+source+'，非实时回读。编辑姿态、点位或参数请切换至操控模式。')
   self.source=source
   if not raw:self.detailBtn.setEnabled(False)
   self.view.frozen=source=='冻结';self.view.q=list(v)
   self.view.source=source
-  if not self.worker and not raw and self.mode==MODE_READONLY:
-   self.msg.setText(source+'   /   仅在本地仿真，不发送运动指令。')
   for i,((s,b),x,(a,c),(state,name)) in enumerate(zip(self.ctrl,v,LIMITS,self.states)):
    with QSignalBlocker(s),QSignalBlocker(b):
     k=round(x*100);s.setRange(min(k,a*100),max(k,c*100));s.setValue(k)
@@ -406,7 +440,7 @@ class Studio(QWidget):
     text='临界值有约 ±0.005° 舍入误差。'+text
    text='逐轴反馈年龄未知，初值可能来自缺轴。'+text
   self.hint.setText(text or '回读角直映   /   关节范围按主控配置')
-  self.jtitle.setText(source if raw or source=='导入 CSV' else ('操控模式 · 模拟' if self.mode==MODE_CONTROL else '关节仿真'))
+  self.jtitle.setText('操控模式 · 模拟' if self.editable() else source)
   self.view.update()
  def reference(self):
   if self.view.ref is None and self.view.frozen:return
@@ -428,14 +462,19 @@ class Studio(QWidget):
   if self.source=='历史帧' and not self.worker:self.diag.show_detail(self.history)
   elif getattr(self,'session',None):self.diag.details(self.session)
  def progress(self):
-  data=self.log if self.worker else self.frames;t=(data[-1][0] if data else 0) if self.worker else self.t
+  control=self.can_control()
+  data=self.frames if control else self.log
+  t=self.t if control else (data[-1][0] if data else 0)
+  self.save.setEnabled(bool(data))
   with QSignalBlocker(self.seek):self.seek.setValue(round(10000*t/data[-1][0]) if data and data[-1][0] else 0)
   self.count.setText(f'{len(data)} 帧');self.duration.setText(f'{t:.1f} s')
  def pause(self):
   self.playTimer.stop();self.play.setText('播放');self.play.setIcon(transport_icon(False));self.view.moving=False;self.view.update()
+ def _load_demo(self):
+  self.trackSource="离线示例 · 非实测";self.frames=[(2*i,v.copy()) for i,v in enumerate([HOME,[35,22,72,30,25,60],[-25,15,110,-35,-40,-65],HOME])]
  def demo(self):
-  if self.worker:return
-  self.pause();self.trackSource="离线示例 · 非实测";self.frames=[(2*i,v.copy()) for i,v in enumerate([HOME,[35,22,72,30,25,60],[-25,15,110,-35,-40,-65],HOME])];self.showtime(0)
+  if not self.can_control():return
+  self.pause();self._load_demo();self.showtime(0)
  def add(self):
   if not self.editable():return
   require_pose(self.view.q)
@@ -443,24 +482,24 @@ class Studio(QWidget):
    self.msg.setText('请先清空导入轨迹，再记录离线关键帧。');return
   self.pause();self.trackSource="离线编辑 · 关键帧";self.t=self.frames[-1][0]+2 if self.frames else 0;self.frames.append((self.t,self.view.q.copy()));self.progress()
  def clear(self):
-  if self.worker:return
+  if not self.can_control():return
   self.pause();self.trackSource="离线轨迹";self.frames=[];self.t=0;self.progress();self.home()
  def start(self):
-  if self.worker:return
+  if not self.can_control():return
   if self.playTimer.isActive():self.pause();return
   if len(self.frames)<2:self.msg.setText('播放至少需要两个关键帧');return
   if self.t>=self.frames[-1][0]:self.t=0
   self.startTime=time.monotonic()-self.t;self.play.setText('暂停');self.play.setIcon(transport_icon(True));self.view.moving=True;self.playTimer.start(32)
  def tick(self):
-  if self.worker or not self.playTimer.isActive() or not self.frames:return
+  if not self.can_control() or not self.playTimer.isActive() or not self.frames:return
   self.showtime(time.monotonic()-self.startTime)
   if self.t>=self.frames[-1][0]:self.pause()
  def scrub(self,value):
-  if self.worker:return
+  if not self.can_control():return
   self.pause()
   if self.frames:self.showtime(value*self.frames[-1][0]/10000)
  def showtime(self,t):
-  if self.worker or not self.frames:return
+  if not self.can_control() or not self.frames:return
   self.t=max(0,min(t,self.frames[-1][0]));i=bisect.bisect_left(self.frames,self.t,key=lambda p:p[0])
   a,x=self.frames[max(0,i-1)];b,y=self.frames[i];u=(self.t-a)/(b-a or 1)
   self.display(y if u==1 else [v+(w-v)*u for v,w in zip(x,y)],'导入 CSV' if self.trackSource.startswith('导入') else '离线');self.progress()
@@ -473,15 +512,16 @@ class Studio(QWidget):
   session={'name':Path(path).stem,'data':data,'checks':[],'instance':'','reason':'导入记录 · 非实时','summary':'仅供分析，不可采点'}
   self.sessions.append(session);self.diag.add_session(session)
  def importCSV(self):
-  if self.worker:return
+  if not self.can_control():return
   self.pause();path=QFileDialog.getOpenFileName(self,'导入轨迹','','轨迹 (*.csv)')[0]
   if not path:return
   try:self.frames=load_csv(path);self.trackSource="导入 CSV · 离线数据";self.showtime(0);self.msg.setText('已导入轨迹，仅离线回放')
   except (ValueError,OSError,OverflowError,csv.Error) as exc:self.msg.setText(str(exc) if any(k in str(exc) for k in ('越界','表头','时间')) else 'CSV 格式错误，需递增时间加六个角度')
  def exportCSV(self):
-  if self.worker:
-   self.diag.export_raw(self.session);return
-  data=self.log if self.worker else self.frames
+  if not self.can_control():
+   if self.log:self.diag.export_raw(self.session)
+   return
+  data=self.frames
   if not data:self.msg.setText('没有可导出的数据');return
   rows=raw_rows(data);count=len(data)
   path=QFileDialog.getSaveFileName(self,'保存轨迹','rimi.csv','轨迹 (*.csv)')[0]
@@ -500,16 +540,15 @@ class Studio(QWidget):
   if QMessageBox.question(self,'只读监视 COM4','首次核对关节与位姿，随后只读轮询。串口打开可能复位设备，换行可能结束主控残存指令。\n请确保没有其他接口发令，独立防止误动并支撑负载，清空运动范围且能立即断电。\n断开监视不会停止电机。是否确认连接？',QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
   self.begin(Monitor())
  def begin(self,worker):
-  if self.worker:return
+  if self.worker or self.mode!=MODE_READONLY:return
   self.pause()
   self.check_pending=False;self.diag.lastcheck='等待首次三帧核对';self.detailBtn.setEnabled(False)
   self.previous=(self.view.q.copy(),self.source)
-  self.worker=worker;self.last=0;self.log=Frames();self.progress()
+  self.worker=worker;self.last=0;self.log=Frames();self._apply_mode()
   self.session={'name':datetime.now().astimezone().isoformat(timespec='seconds'),'data':self.log,'checks':[],'reason':'监视中','instance':'','epoch':time.monotonic(),'packets':()}
   self.sessions.append(self.session);self.diag.add_session(self.session)
-  for b in self.disable:b.setEnabled(False)
   self.view.frozen=True;self.view.update();self.status.setText('●  正在连接');self.connectBtn.setText('断开监视')
-  self.verify.setText('核对缓存');self.verify.setEnabled(False);self.tt.setText('只读采样');self.jtitle.setText('等待核对')
+  self.verify.setText('核对缓存');self.verify.setEnabled(False);self.jtitle.setText('等待核对')
   self.msg.setText('正在核对 COM4 身份…');self.hint.setText('无法判断各轴在线或使能状态')
   self.diag.refresh()
   worker.frame.connect(self.receive);worker.finished.connect(self.finish);self.watch.start(250);worker.start()
@@ -559,8 +598,8 @@ class Studio(QWidget):
  def finish(self):
   self.watch.stop()
   w=self.worker;self.worker=None;self.connectBtn.setText('只读连接')
-  for b in [*self.disable,self.connectBtn,self.verify]:b.setEnabled(True)
-  self.verify.setText('历史帧校验');self.tt.setText('轨迹仿真')
+  self._apply_mode()
+  self.verify.setEnabled(True);self.verify.setText('历史帧校验')
   self.session['reason']=w.reason
   self.session['packets']=tuple(w.recent)
   self.session['instance']=str(w.instance or '')
@@ -570,8 +609,7 @@ class Studio(QWidget):
   if self.log:self.display(self.log[-1][1],'冻结')
   else:self.display(*self.previous)
   self.detailBtn.setEnabled(bool(self.session['packets'] or self.session['checks']))
-  self.status.setText('●  已断开' if self.view.frozen else '●  离线仿真')
-  self.diag.refresh();self.progress();self.msg.setText(w.reason+'  /  断开监视不会停止电机');w.deleteLater()
+  self.diag.refresh();self.msg.setText(w.reason+'  /  断开监视不会停止电机');w.deleteLater()
  def closeEvent(self,e):
   self.stop_sim_anim()
   if self.worker:
@@ -590,7 +628,7 @@ if __name__=='__main__':
  a=app();window=Studio()
  if '--preview' in sys.argv:
   window.grab().save('preview.png');window.shell.click();window.grab().save('bare.png');window.shell.click();window.reference();window.compare();window.grab().save('comparison.png')
-  window.reference();window.demo()
+  window.reference();window.set_mode(MODE_CONTROL);window.demo()
   for i,(_,q) in enumerate(window.frames):
    window.points.table.setCurrentCell(i,0);window.points.set_angles(q);window.points.store()
   for i,name in enumerate(['points','lab','diagnostics'],1):
