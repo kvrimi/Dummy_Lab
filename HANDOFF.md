@@ -7,8 +7,9 @@
 
 ## 1. 当前项目主线状态
 
-- **最新上位机代码**：已迁入本仓库 `studio/HGLStudio-Qt/`（对应 `rimi 2.4` + `2.5` 验证阶段；`../Dummy_Archive_只读资料/GPT Dummy data/` 保留为只读历史归档）。
-- **最新验证进展**：`research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/Rimi-2.5-Verification/`（BIN 校验、回归测试与 UI 截图比对）与 `Rimi-2.4-Audit/`。
+- **主线上位机**：`studio/HGLStudio-Qt/` 的 `rimi 2.6` 双模式已合入 `main`（`3c1c692`）。默认只读，COM4 只允许 `#GETJPOS` 和 `#GETLPOS`。操控模式与串口监视互斥，仅离线模拟，界面急停不能停止实机。
+- **环境与验证**：`fix/codex-rimi26-local-env`（`373bb58`）已在本机用 Python 3.12.10 建立独立 `studio/HGLStudio-Qt/.venv`。`pip check`、六项离线回归（含 `test_dual_mode.py`，无跳过）和 `build.cmd` 均通过。源码版与运行包的六张离屏预览逐一比对一致。未连接实机。
+- **历史依据**：[2.4 审计与 2.5 验证](research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/)保留固件审计、BIN 校验与界面比对记录。旧资料目录只读，启动、测试和打包均不依赖它。
 - **已确认的硬件/运动学基准**：
   - 串口：`COM4`、`115200 8N1`、DTR/RTS 关闭。
   - 小宅 `inverse3_v3` / `RTX_30v2` 几何常量（mm）：`L_BASE=134`, `D_BASE=35`, `L_ARM=146`, `L_FOREARM=117`, `D_ELBOW=52`, `L_WRIST=62.5`。
@@ -36,6 +37,6 @@
 
 - [x] **主线代码与历史记录归档**：已将 `HGLStudio-Qt` 迁入 `studio/HGLStudio-Qt/`（排除 `build/`、`dist/`、`__pycache__/`、`*.log`），并将 2026-09-20 至 2026-12-22 的研究/调试/审计记录按时间顺序整理至 `research_timeline/`。
 - [x] **双模式上位机架构（离线安全模拟，已合并 `main`）**：已在 `studio/HGLStudio-Qt/` 实现 `rimi 2.6`「只读模式 / 操控模式」双模式切换、安全控制栏（使能/失能/急停/解急停）、`MoveJ` / `MoveL`（DLS 逆解）模拟执行、指令预览、A–H 点位模拟执行与一键启动脚本 `run.cmd`；实机 TX 保持硬锁，6 项离线回归测试全绿。
-- [ ] **下一步（Antigravity / GPT Codex）**：
-  - 后续如需开放实机操控，必须先在独立固件分支修复 [检查报告.md](research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/Rimi-2.4-Audit/检查报告.md) 第 5 节的 4 个 P0 阻断项并完成台架实测核验。
-  - 若需运行上位机或测试，双击 `studio/HGLStudio-Qt/run.cmd` 或按 `README.md` 配置 `.venv`；注意 `.gitignore` 已忽略 `*.dll` 与 `*.npz`（本地已保留 `raster.dll` 与 `robot.npz`；如缺失可运行 `prepare.py` / 重新编译 `raster.cpp`）。
+- [x] **开发环境独立与文档同步**：`run.cmd`、`build.cmd` 只使用上位机目录的 `.venv`，已验证环境缺失时会提示并退出。新工作副本按 [README.md](README.md) 准备环境、网格与渲染库。本机可双击 `studio/HGLStudio-Qt/run.cmd` 启动。打包输出为 `dist\2.6\rimi\`，生成文件不入库。
+- [ ] **界面可读性**：离屏预览中，三维姿态页右侧 MoveJ / MoveL 面板的深色标签与背景对比度低。待复核桌面显示效果和 `style.qss` 的 `QStackedWidget` 背景规则。
+- [ ] **实机操控前置条件**：在独立固件分支修复 [检查报告.md](research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/Rimi-2.4-Audit/检查报告.md) 第 5 节的 4 个 P0 阻断项并完成台架实测核验。保持实机控制指令锁定。
