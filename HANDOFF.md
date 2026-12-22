@@ -7,7 +7,7 @@
 
 ## 1. 当前项目主线状态
 
-- **最新上位机代码**：已迁入本仓库 `studio/HGLStudio-Qt/`（对应 `rimi 2.4` + `2.5` 验证阶段；`../GPT Dummy data/` 保留为只读历史归档）。
+- **最新上位机代码**：已迁入本仓库 `studio/HGLStudio-Qt/`（对应 `rimi 2.4` + `2.5` 验证阶段；`../Dummy_Archive_只读资料/GPT Dummy data/` 保留为只读历史归档）。
 - **最新验证进展**：`research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/Rimi-2.5-Verification/`（BIN 校验、回归测试与 UI 截图比对）与 `Rimi-2.4-Audit/`。
 - **已确认的硬件/运动学基准**：
   - 串口：`COM4`、`115200 8N1`、DTR/RTS 关闭。
