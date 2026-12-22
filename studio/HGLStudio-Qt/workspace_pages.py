@@ -33,8 +33,9 @@ class Points(QWidget):
         panel.addLayout(line(lbl('点位库   /   A – H','heading'),None,btn('载入点位',self.load),btn('保存点位',self.save)))
         self.table=table(['点','秒',*AXES],8);self.table.verticalHeader().setDefaultSectionSize(39);panel.addWidget(self.table,1)
         self.openBtn=btn('预览选中点',self.preview)
+        self.simRunBtn=btn('模拟执行点位',self.run_sim)
         self.runBtn=btn('生成并回放',self.run,True)
-        panel.addLayout(line(btn('上移',lambda:self.move(-1)),btn('下移',lambda:self.move(1)),btn('清除',self.remove),None,self.openBtn,self.runBtn))
+        panel.addLayout(line(btn('上移',lambda:self.move(-1)),btn('下移',lambda:self.move(1)),btn('清除',self.remove),None,self.openBtn,self.simRunBtn,self.runBtn))
         self.notice=wrap('复制姿态后可修改各轴，再保存到选中行。','result');panel.addWidget(self.notice)
         c.addWidget(wrap('按 A–H 顺序跳过空行，首点从 0 秒开始。仅作关节角线性插值，不模拟固件调速、到位时间或制动距离。不会发送点位。','note'))
         self.table.currentCellChanged.connect(lambda *_:self.select())
@@ -106,6 +107,12 @@ class Points(QWidget):
         if len(frames)<2:self.notice.setText('至少保存两个点位后才能回放。');return
         if self.owner.frames and QMessageBox.question(self,'替换离线轨迹','这会替换当前离线轨迹。只读记录会保留。继续吗？',QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
         self.owner.pause();self.owner.trackSource='离线点位 · 插值回放';self.owner.frames=frames;self.owner.tabs.setCurrentIndex(0);self.owner.showtime(0);self.owner.start()
+    def run_sim(self):
+        if self.owner.worker:return
+        try:frames=self.trajectory()
+        except ValueError as exc:self.notice.setText(str(exc));return
+        if not frames:self.notice.setText('至少保存一个点位后再模拟执行。');return
+        self.owner.execute_points_sim(frames)
     def load(self):
         data=read_json(self,'points')
         if data is None:return
