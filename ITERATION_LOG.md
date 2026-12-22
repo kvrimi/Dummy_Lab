@@ -31,3 +31,4 @@
 | 2026-12-22 | Antigravity | `main` | 迁入 `HGLStudio-Qt` 至 `studio/`，并将 2026-09-20 ~ 12-22 历史研究与审计验证记录按时间顺序归档至 `research_timeline/` | `studio/HGLStudio-Qt/`、`research_timeline/` |
 | 2026-12-22 | Antigravity | `main` | 清理本地冗余构建产物；将 `legacy-hglstudio-qt` 转为归档标签 `archive/hglstudio-qt-legacy` 并移除旧分支；重写展示级 `README.md`（含上位机截图、固件重建说明、基准参数与快速开始） | `README.md`、`archive/hglstudio-qt-legacy` |
 | 2026-12-22 | Antigravity | `main` | 新增 `AGENTS.md` 与 `.github/copilot-instructions.md`，让 Codex / Copilot 等 Agent 自动加载项目规范与安全红线 | `AGENTS.md`、`.github/copilot-instructions.md` |
+| 2026-12-22 | Antigravity | `feat/dual-mode` → `main` | 上位机升级为「只读模式 / 操控模式（离线模拟）」双模式架构（`rimi 2.6`）：新增 `control_sim.py` 安全模拟器（含 DLS 逆解、电机侧减速比规划修复 P0 25 倍速/NaN 风险、使能目标对齐、急停锁存与实机 TX 硬锁）；主界面增加双模式切换、安全控制栏、MoveJ/MoveL 操控子页、指令预览、A–H 点位模拟执行与一键启动脚本 `run.cmd`；6 项离线回归测试全部通过并已合入 `main` | `studio/HGLStudio-Qt/control_sim.py`、`main.py`、`style.qss`、`workspace_pages.py`、`test_dual_mode.py`、`run.cmd` |
