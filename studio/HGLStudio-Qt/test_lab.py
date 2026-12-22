@@ -28,6 +28,7 @@ for mode in (True,False):
         assert all(abs(r[4])<=125 and all(math.isfinite(x) for x in r) for r in data)
         assert len(data)==1601 and data[-1][0]==.8
 a=main.app();w=main.Studio();w.show();a.processEvents()
+w.set_mode(main.MODE_CONTROL)
 w.tabs.setCurrentIndex(2);a.processEvents();l=w.lab
 assert l.fields['kv'].isVisible() and not l.fields['vp'].isVisible()
 l.capture();before=l.rows.copy();l.fields['kp'].setValue(100);l.refresh()
