@@ -93,6 +93,35 @@ def test_safety_interlocks():
     assert not sim.prepare_move_j(mid, HOME).ok
 
 
+def check_panel_readability(stack):
+    from PySide6.QtWidgets import QLabel, QDoubleSpinBox, QPushButton
+
+    def luminance(color):
+        def linear(c):
+            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+        r, g, b = map(linear, color.getRgbF()[:3])
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    # Transparent axis labels sit on the stack, not on their own palette background.
+    image = stack.grab().toImage()
+    background = image.pixelColor(4, image.height() // 2)
+    page = stack.currentWidget()
+    fields = page.findChildren(QDoubleSpinBox)
+    assert len(fields) == 6
+    for widget in page.findChildren(QLabel) + fields + page.findChildren(QPushButton):
+        if not widget.isVisible():
+            continue
+        assert widget.height() >= widget.minimumSizeHint().height(), widget.text()
+        if isinstance(widget, QLabel):
+            assert widget.width() >= widget.minimumSizeHint().width(), widget.text()
+        palette = widget.palette()
+        fg = palette.color(widget.foregroundRole())
+        bg = background if isinstance(widget, QLabel) else palette.color(widget.backgroundRole())
+        low, high = sorted((luminance(fg), luminance(bg)))
+        ratio = (high + 0.05) / (low + 0.05)
+        assert ratio >= 4.5, (widget.text(), fg.name(), bg.name(), ratio)
+
+
 def test_qt_dual_mode():
     try:
         import main
@@ -115,6 +144,7 @@ def test_qt_dual_mode():
         assert w.mode == MODE_READONLY
         assert not w.safetyDeck.isVisible()
         assert w.minimumSizeHint().width() <= 1060 and w.minimumSizeHint().height() <= 700
+        check_panel_readability(w.deckStack)
 
         # Switch to control mode
         w.set_mode(MODE_CONTROL)
@@ -122,11 +152,21 @@ def test_qt_dual_mode():
         assert w.mode == MODE_CONTROL and w.safetyDeck.isVisible()
         assert not w.connectBtn.isEnabled()
         assert not w.execJBtn.isEnabled() and not w.execLBtn.isEnabled()
+        # A wrapped preview leaves the least room for the six rows at 1060 x 700.
+        preview = main.format_command('MOVEL', [-499.99, -499.99, -100, -180, -90, -180])
+        w.cmdPreview.setText(f'[离线模拟 · 预览] {preview}')
+        for idx in (1, 0):
+            w.set_ctrl_submode(idx)
+            a.processEvents()
+            assert w.deckStack.currentIndex() == idx
+            check_panel_readability(w.deckStack)
 
         # Enable -> execute MoveJ -> E-stop interrupts
         assert w.sim_enable()
         assert w.execJBtn.isEnabled() and w.execLBtn.isEnabled()
         w.ctrl[0][1].setValue(25.0)
+        a.processEvents()
+        check_panel_readability(w.deckStack)
         w.sim_exec_j()
         assert w.simAnim is not None
         QTest.qWait(80)
@@ -139,6 +179,7 @@ def test_qt_dual_mode():
         assert w.sim_enable()
         w.set_ctrl_submode(1)
         a.processEvents()
+        check_panel_readability(w.deckStack)
         w.cart_jog(0, 1)  # +5 mm in X
         w.sim_exec_l()
         assert w.simAnim is not None
