@@ -55,10 +55,15 @@ w.set_mode(main.MODE_READONLY)
 w.begin(monitor.Monitor());until(lambda:w.last)
 assert not w.ctrl[0][1].isEnabled()
 assert w.view.mounted and w.view.q==main.historic
+assert 'J2 低于下限 3.31°' in w.hint.text() and 'J3 高于上限 0.12°' in w.hint.text()
+assert 'J6' not in w.hint.text()
 assert [b.value() for _,b in w.ctrl]==main.historic
 assert w.values[4].text()=='79.31' and '未应用装配轴向' in w.poseNote.text()
 assert not w.session['checks'][0].mismatch
 mounted=w.view.model_frames()
+roll=main.np.deg2rad(main.historic[5])
+relative=main.np.linalg.inv(mounted[5])@mounted[6]
+assert main.np.isclose(relative[2,1],main.np.sin(roll))
 w.mount.click()
 assert not w.view.mounted and not main.np.allclose(w.view.model_frames(),mounted)
 assert w.view.q==main.historic and w.values[4].text()=='79.31'

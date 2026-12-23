@@ -14,10 +14,10 @@ from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,QSignalBlocker
 from PySide6.QtGui import QFontDatabase,QFont,QIcon
 from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QSlider,QDoubleSpinBox,QHBoxLayout,QVBoxLayout,QCheckBox,QFrame,QFileDialog,QMessageBox,QSizePolicy)
-from viewport import View,tip,np,ROOT
+from viewport import View,tip,np,ROOT,MOUNT_REVERSED
 from reference_fk import fk,candidate,observed,q as historic
 from monitor import Monitor,FRAME_AGE
-from economic import HOME,LIMITS,INIT,axis_state,warning,require_pose,CACHE_NOTICE
+from economic import HOME,LIMITS,INIT,axis_state,warning,require_pose,CACHE_NOTICE,limit_excess
 from controller_pose import controller_fk
 from pose_check import PoseCheck,diff
 from control_sim import (MODE_READONLY,MODE_CONTROL,ControlSimulator,plan_move_j,
@@ -111,7 +111,7 @@ class Studio(QWidget):
   w,l=card('stage');left.addWidget(w,1)
   self.ref=button('设为参考',self.reference)
   self.mount=check('装配轴向',True,self.refresh_mount)
-  self.mount.setToolTip('仅在监视和冻结画面中反向显示 J2、J3、J5、J6 相对启动姿态的转动。\n取消勾选可对照主控模型。关节读数、末端数值和导出记录均保持原样。')
+  self.mount.setToolTip(f'仅在监视和冻结画面中反向显示 {MOUNT_REVERSED} 相对启动姿态的转动。J6 跟随主控原角。\n取消勾选可对照主控模型。关节读数、越界判断、末端数值和导出记录均保持原样。')
   l.addLayout(row(label('姿态视图','heading'),None,self.mount,self.ref,*[button(n,lambda i=i:self.view.reset(i)) for i,n in enumerate(['复位视角','正视','侧视','俯视'])]))
   l.addWidget(self.view,1)
   self.shell=check('装饰外壳',True,lambda x:self.toggle('shell',x))
@@ -163,7 +163,7 @@ class Studio(QWidget):
    b=QDoubleSpinBox();b.setRange(*LIMITS[i]);b.setDecimals(2);b.setButtonSymbols(QDoubleSpinBox.NoButtons);b.setAlignment(Qt.AlignRight);b.setKeyboardTracking(False);b.setFixedWidth(94)
    s.valueChanged.connect(lambda v,i=i:self.edit(i,v/100));b.valueChanged.connect(lambda v,i=i:self.edit(i,v))
    self.ctrl.append((s,b))
-   state=label(n,'axis');self.states.append((state,n));state.setToolTip(f'J{i+1}  {LIMITS[i][0]}° … {LIMITS[i][1]}°')
+   state=label(n,'axis');self.states.append((state,n))
    jl.addLayout(row(label('J'+str(i+1),'joint'),state,s,b,label('°','muted')),1)
   self.execJBtn=button('执行 MoveJ（模拟）',self.sim_exec_j,'primary');self.execJBtn.setVisible(False)
   jl.addWidget(self.execJBtn)
@@ -437,17 +437,21 @@ class Studio(QWidget):
     b.setRange(min(x,a),max(x,c));b.setValue(x)
    for ctrl in (s,b):ctrl.setEnabled(self.editable())
    state.setText(axis_state(i,x) if raw else name)
+   note=f'J{i+1}  软件目标范围 {a}° 至 {c}°'
+   if raw:
+    note+=f'\n主控原角 {x:.2f}°  {limit_excess(i,x)}\n装配轴向仅改变画面，不能判定机械限位。'
+   state.setToolTip(note)
    b.setStyleSheet('color:#a12519;background:#ffddd4' if x<a or x>c else
                    'color:#714412;background:#fff0ca' if raw and axis_state(i,x)=='临界' else '')
   self.points.copyBtn.setEnabled(self.editable())
   self.addBtn.setEnabled(self.editable() and not self.trackSource.startswith('导入'))
   pose=controller_fk(v)
   for b,x in zip(self.values,pose):b.setText(f'{x if abs(x)>.005 else 0:.2f}')
-  text=warning(v,pose)
+  text=warning(v,pose,readback=raw)
   if raw:
    if any(axis_state(i,x)=='临界' for i,x in enumerate(v)):
     text='临界值有约 ±0.005° 舍入误差。'+text
-   text='逐轴反馈年龄未知，初值可能来自缺轴。'+text
+   text=('历史样本，非当前回读。' if source=='历史帧' else '逐轴反馈年龄未知，初值可能来自缺轴。')+text
   self.hint.setText(text or '回读角直映   /   关节范围按主控配置')
   title=source+' · 原始角' if raw else source
   self.jtitle.setText('操控模式 · 模拟' if self.editable() else title)

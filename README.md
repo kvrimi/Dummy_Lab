@@ -47,16 +47,17 @@ g++ -std=c++17 -O3 -static -shared -s raster.cpp -o raster.dll
 
 ## 装配轴向
 
-[PR #2](https://github.com/kvrimi/Dummy_Lab/pull/2) 修正了只读模型中 **J2、J3、J5、J6** 相对启动姿态的转动方向。J1、J4 保持原方向。收到有效监视帧后，“装配轴向”默认勾选，断开后的冻结画面也可切换对照。
+根据 [PR #2](https://github.com/kvrimi/Dummy_Lab/pull/2) 后的现场反馈，**J6 已恢复跟随主控原角**。只读模型仅反向显示 J2、J3、J5 相对启动姿态的转动。J1、J4 保持原方向。收到有效监视帧后，“装配轴向”默认勾选，断开后的冻结画面也可切换对照。
 
 | 取消勾选 · 主控轴向 | 默认勾选 · 装配轴向 |
 | :---: | :---: |
-| ![同一组模拟回读按主控轴向绘制](research_timeline/2026-12-22_rimi只读装配轴向/direct.png) | ![同一组模拟回读按装配轴向绘制](research_timeline/2026-12-22_rimi只读装配轴向/mount.png) |
+| ![同一组模拟回读按主控轴向绘制](research_timeline/2026-12-23_J6显示与关节越界复核/direct.png) | ![同一组模拟回读按装配轴向绘制](research_timeline/2026-12-23_J6显示与关节越界复核/mount.png) |
 
 两图使用同一组离线输入 `[8, −62, 176, 12, 22, 35]°`。以 J2 为例，回读从 −75° 变为 −62°，变化量为 +13°。勾选后，模型从参考姿态向相反方向转动 13°，关节栏和 CSV 仍记录 −62°。
 
 - **数值核对**沿用主控原角，包括末端位姿、范围判断、曲线和 CSV。不要再次翻转 J3 或 J5 的回读值。离线操控和导入轨迹也沿用主控坐标系。
-- **现场标定**仍待完成。装配轴向仅用于观察，不能据此确定机械零位或下发目标。尤其是 J6，仓库固件的减速参数为 1，实际传动比和驱动反馈单位仍需核实。详见[原因分析与六轴验证](research_timeline/2026-12-22_rimi只读装配轴向/README.md)。
+- **越界提示**将主控原角与软件目标范围比较，标出超出哪一侧及相差度数。“历史帧校验”展示内置样本，不能代表当前实机。详见[J6 显示与越界复核](research_timeline/2026-12-23_J6显示与关节越界复核/README.md)。
+- **现场标定**仍待完成。装配轴向仅用于观察，不能据此确定机械零位或下发目标。尤其是 J6，仓库固件的减速参数为 1，实际传动比和驱动反馈单位仍需核实。
 
 ## 离线回归
 
@@ -81,6 +82,8 @@ foreach ($test in $tests) {
 **打包**时先关闭上位机，再在同一目录执行 `.\build.cmd`。输出位于 `dist\2.6\rimi\`，分发时保留整个目录。启动与打包脚本均使用本目录的 `.venv`。
 
 ## 主控固件
+
+仓库提供两个独立的构建目标。默认构建复现原版，供逐字节比对。运行 [P0 离线验证脚本](studio/HGLStudio-Qt/firmware/inverse3-v3/p0/check.ps1) 会另外构建禁止使能和运动输出的 ELF，详见[调试记录](research_timeline/2026-12-22_固件P0离线验证/README.md)。**两种产物都不要烧录。**
 
 [inverse3_v3 源码与中文注释](studio/HGLStudio-Qt/firmware/inverse3-v3/)面向 STM32F405。原版重建 BIN 共 337,816 字节，与资料包中的指定参考 BIN 逐字节一致。该校验仅覆盖参考文件，未读回实机 Flash。
 
@@ -132,7 +135,8 @@ Get-FileHash .\build\Core-STM32F4-fw.bin -Algorithm SHA256
 | 桌面界面、三维关节层级、渲染 | [main.py](studio/HGLStudio-Qt/main.py) · [viewport.py](studio/HGLStudio-Qt/viewport.py) · [raster.cpp](studio/HGLStudio-Qt/raster.cpp) |
 | 只读通信、采样诊断、离线规划 | [monitor.py](studio/HGLStudio-Qt/monitor.py) · [telemetry.py](studio/HGLStudio-Qt/telemetry.py) · [control_sim.py](studio/HGLStudio-Qt/control_sim.py) |
 | 历史实验和审计 | [研发时间线](research_timeline/) · [COM4 采样](research_timeline/2026-12-17_COM4实机调试/) · [J1 台架研究](research_timeline/2026-12-17_J1单轴测试与恢复/) · [2.4 审计与 2.5 验证](research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/) |
-| 主线变更 | [PR #1 · 独立环境、面板对比度与只读限制](https://github.com/kvrimi/Dummy_Lab/pull/1) · [PR #2 · 四轴显示修正](https://github.com/kvrimi/Dummy_Lab/pull/2) |
+| 主控反馈与限位 | [主控角小数与零位分析](research_timeline/2026-12-23_主控角小数与零位分析/README.md) · [J6 显示与关节越界复核](research_timeline/2026-12-23_J6显示与关节越界复核/README.md) |
+| 主线变更 | [PR #1 · 只读限制](https://github.com/kvrimi/Dummy_Lab/pull/1) · [PR #2 · 装配轴向](https://github.com/kvrimi/Dummy_Lab/pull/2) · [PR #3 · 上手指南](https://github.com/kvrimi/Dummy_Lab/pull/3) · [PR #4 · J6 显示与固件离线验证](https://github.com/kvrimi/Dummy_Lab/pull/4) |
 
 协作前先同步 `main`，阅读 [AGENTS.md](AGENTS.md)、[HANDOFF.md](HANDOFF.md) 和 [ITERATION_LOG.md](ITERATION_LOG.md)。从主线创建 `feat/<作者>-<主题>` 或 `fix/<作者>-<主题>` 分支。实验记录放入 `research_timeline/YYYY-MM-DD_主题/`，提交后更新交接单和时间线。历史版本见 [Git 标签](https://github.com/kvrimi/Dummy_Lab/tags)。
 

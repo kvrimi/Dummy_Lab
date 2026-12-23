@@ -92,6 +92,15 @@ file(GLOB_RECURSE SOURCES
         "Bsp/*.*"
         )
 
+# Opt-in offline safety build. Keep the audited reference target byte reproducible.
+option(DUMMY_P0_OFFLINE "Build the locked P0 evaluation ELF only" OFF)
+if(DUMMY_P0_OFFLINE)
+    set(PROJECT_NAME Dummy-P0-offline)
+    add_compile_options(-O2 -fno-fast-math)
+    list(FILTER SOURCES EXCLUDE REGEX "/(UserApp/.*|Robot/(instances|actuators)/.*|Bsp/communication/ascii_processor)[.]cpp$")
+    list(APPEND SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../p0/board.cpp")
+endif()
+
 set(LINKER_SCRIPT ${CMAKE_SOURCE_DIR}/STM32F405RGTx_FLASH.ld)
 
 add_link_options(-Wl,-gc-sections,--print-memory-usage,-Map=${PROJECT_BINARY_DIR}/${PROJECT_NAME}.map)
@@ -104,6 +113,10 @@ link_libraries("arm_cortexM4lf_math.a")
 
 add_executable(${PROJECT_NAME}.elf ${SOURCES} ${LINKER_SCRIPT})
 set_property(TARGET ${PROJECT_NAME}.elf APPEND PROPERTY LINK_DEPENDS "${LINKER_SCRIPT}") # 链接脚本发生变化时重新链接
+
+if(DUMMY_P0_OFFLINE)
+    return()
+endif()
 
 set(HEX_FILE ${PROJECT_BINARY_DIR}/${PROJECT_NAME}.hex)
 set(BIN_FILE ${PROJECT_BINARY_DIR}/${PROJECT_NAME}.bin)
