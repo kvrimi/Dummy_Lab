@@ -22,6 +22,7 @@ w.home();w.selftest();print(w.msg.text())
 assert '501' in w.msg.text()
 w.reference();w.compare();assert '0.0159' in w.msg.text()
 assert w.values[4].text()=='79.31'
+assert not w.view.mounted and w.mount.isHidden()
 w.reference();w.demo();w.start();until(lambda:w.t>.2);w.pause();w.scrub(5000);assert w.t==3
 with TemporaryDirectory() as tmp:
  p=pathlib.Path(tmp)/'t.csv'
@@ -53,6 +54,15 @@ monitor.serial.Serial=Device
 w.set_mode(main.MODE_READONLY)
 w.begin(monitor.Monitor());until(lambda:w.last)
 assert not w.ctrl[0][1].isEnabled()
+assert w.view.mounted and w.view.q==main.historic
+assert [b.value() for _,b in w.ctrl]==main.historic
+assert w.values[4].text()=='79.31' and '未应用装配轴向' in w.poseNote.text()
+assert not w.session['checks'][0].mismatch
+mounted=w.view.model_frames()
+w.mount.click()
+assert not w.view.mounted and not main.np.allclose(w.view.model_frames(),mounted)
+assert w.view.q==main.historic and w.values[4].text()=='79.31'
+w.mount.click()
 w.tabs.setCurrentIndex(3);a.processEvents()
 assert w.diag.query.isEnabled() and not w.points.runBtn.isEnabled()
 assert w.diag.snapshot and w.diag.snapshot[-1][1:7]==tuple(main.historic)
@@ -62,11 +72,19 @@ Device.fail=True
 until(lambda:w.worker is None)
 assert not w.diag.query.isEnabled() and not w.points.runBtn.isEnabled()
 assert w.view.frozen and not w.ctrl[0][1].isEnabled()
+assert w.view.mounted and main.np.array_equal(w.view.model_frames(),mounted)
+with TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp)/'raw.csv'
+ QFileDialog.getSaveFileName=lambda *args:(str(p),'')
+ w.exportCSV()
+ assert main.load_csv(p,diagnostic=True)[-1][1]==main.historic
 frozen=w.view.q.copy()
 w.set_mode(main.MODE_CONTROL)
 assert w.points.runBtn.isEnabled() and w.view.q!=frozen
+assert not w.view.mounted and w.mount.isHidden() and not w.points.view.mounted
 w.set_mode(main.MODE_READONLY)
 assert w.view.frozen and w.view.q==frozen and not w.editable()
+assert w.view.mounted and main.np.array_equal(w.view.model_frames(),mounted)
 assert calls[-1]=='closed' and set(calls[:-1])=={b'#GETJPOS\n',b'#GETLPOS\n'}
 print('PASS',calls)
 w.close()
