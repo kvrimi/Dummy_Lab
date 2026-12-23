@@ -91,10 +91,11 @@ class Points(QWidget):
     def preview(self):
         item=self.data[self.index()]
         if not self.owner.can_control():return
+        if self.owner.sim.estop:self.notice.setText('急停锁存中，请先在三维姿态页解除急停。');return
         if item is None:self.notice.setText('请先保存该点。');return
         try:require_pose(item[1:])
         except ValueError as exc:self.notice.setText(str(exc));return
-        self.owner.pause();self.owner.display(item[1:],"点位");self.owner.tabs.setCurrentIndex(0)
+        self.owner.pause();self.owner.stop_sim_anim();self.owner.display(item[1:],"点位");self.owner.tabs.setCurrentIndex(0)
     def trajectory(self):
         t=0;frames=[]
         for item in self.data:
@@ -105,6 +106,7 @@ class Points(QWidget):
         return frames
     def run(self):
         if not self.owner.can_control():return
+        if self.owner.sim.estop:self.notice.setText('急停锁存中，请先在三维姿态页解除急停。');return
         try:frames=self.trajectory()
         except ValueError as exc:self.notice.setText(str(exc));return
         if len(frames)<2:self.notice.setText('至少保存两个点位后才能回放。');return

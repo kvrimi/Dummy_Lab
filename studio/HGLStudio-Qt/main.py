@@ -141,6 +141,7 @@ class Studio(QWidget):
   self.estopBtn=button('急停',self.sim_estop,'estopBtn')
   self.resetEstopBtn=button('解急停',self.sim_reset_estop,'resetEstopBtn')
   self.lockBadge=label('实机 TX 已锁','lockBadge')
+  self.lockBadge.setToolTip('实机下发硬锁：板载固件 P0 项未完成核验，且 J2/J3/J5/J6 极性与实物减速器相反、J6 减速比待核实。\n未烧录修正版固件前严禁解锁实机运动、回零或校准。')
   sl.addLayout(row(self.lockBadge,None,self.enableBtn,self.disableBtn,self.estopBtn,self.resetEstopBtn))
   self.speedSlider=QSlider(Qt.Horizontal);self.speedSlider.setRange(1,100);self.speedSlider.setValue(int(SIM_DEFAULT_SPEED_PCT));self.speedSlider.setFixedWidth(95)
   self.speedVal=label(f'{int(SIM_DEFAULT_SPEED_PCT)}%','muted')
@@ -258,13 +259,15 @@ class Studio(QWidget):
    self.display(*self.offlinePose)
    self.sim.sync_current(self.view.q)
    self.sync_cart_from_view()
-   self.msg.setText('操控模式（离线模拟）   /   实机 TX 已锁定，不会发送串口运动指令。')
+   self.msg.setText('操控模式（离线模拟）   /   实机 TX 已锁（板载固件 J2/J3/J5/J6 极性与减速器相反，未改固件前禁发实机）。')
  def _refresh_mode_buttons(self):
   with QSignalBlocker(self.modeReadBtn),QSignalBlocker(self.modeCtrlBtn):
    self.modeReadBtn.setChecked(self.mode==MODE_READONLY)
    self.modeCtrlBtn.setChecked(self.mode==MODE_CONTROL)
  def set_ctrl_submode(self,idx):
   if idx and not self.can_control():return
+  if idx==1 and self.sim.enabled and not self.sim.estop and self.view.q!=self.sim.current_q:
+   self.display(self.sim.current_q,'操控模拟')
   self.deckStack.setCurrentIndex(idx)
   with QSignalBlocker(self.subJBtn),QSignalBlocker(self.subLBtn):
    self.subJBtn.setChecked(idx==0);self.subLBtn.setChecked(idx==1)
@@ -286,11 +289,24 @@ class Studio(QWidget):
   can_exec=self.sim.enabled and not self.sim.estop
   self.execJBtn.setEnabled(can_exec)
   self.execLBtn.setEnabled(can_exec)
+  unlocked=not self.sim.estop
+  for s,b in self.ctrl:
+   s.setEnabled(self.editable());b.setEnabled(self.editable())
+  for sp in self.cartSpins:sp.setEnabled(unlocked)
+  self.syncCartBtn.setEnabled(unlocked)
+  self.play.setEnabled(unlocked);self.seek.setEnabled(unlocked)
+  self.points.copyBtn.setEnabled(self.editable())
+  self.points.simRunBtn.setEnabled(can_exec)
+  self.points.runBtn.setEnabled(unlocked)
+  self.points.openBtn.setEnabled(unlocked)
   preview=self.sim.last_command or '待机'
   self.cmdPreview.setText(f'[离线模拟 · 未下发] {preview}')
  def sim_speed_changed(self,v):
   if not self.can_control():return
   self.sim.set_speed(v);self.speedVal.setText(f'{v}%')
+  if self.sim.enabled and not self.sim.estop and self.view.q!=self.sim.current_q:
+   plan=plan_move_j(self.sim.current_q,self.view.q,self.sim.speed_pct)
+   self.cmdPreview.setText(f'[离线模拟 · 预览] {plan.command or plan.reason}')
  def sim_enable(self):
   if not self.can_control():return False
   ok,msg=self.sim.enable(self.view.q)
@@ -298,6 +314,7 @@ class Studio(QWidget):
   return ok
  def sim_disable(self):
   self.stop_sim_anim()
+  self.sim.sync_current(self.view.q)
   ok,msg=self.sim.disable()
   self.msg.setText(msg);self._refresh_sim_ui()
   return ok
@@ -308,19 +325,27 @@ class Studio(QWidget):
   return ok
  def sim_reset_estop(self):
   ok,msg=self.sim.reset_estop()
+  self.sim.sync_current(self.view.q)
   self.msg.setText(msg);self._refresh_sim_ui()
   return ok
  def sync_cart_from_view(self):
-  pose=controller_fk(self.view.q)
+  if self.can_control() and self.sim.estop:
+   self.msg.setText('急停锁存中，请先点击“解急停”。');return
+  base_q=self.sim.current_q if (self.can_control() and self.sim.enabled) else self.view.q
+  if self.can_control() and self.sim.enabled and self.view.q!=base_q:
+   self.display(base_q,'操控模拟')
+  pose=controller_fk(base_q)
   for sp,val in zip(self.cartSpins,pose):
    with QSignalBlocker(sp):sp.setValue(val)
  def cart_jog(self,idx,sign):
   if not self.can_control():return
+  if self.sim.estop:
+   self.msg.setText('急停锁存中，请先点击“解急停”。');return
   step=5.0
   sp=self.cartSpins[idx]
   sp.setValue(max(sp.minimum(),min(sp.maximum(),sp.value()+sign*step)))
  def start_sim_move(self,target_q,duration_s,queue=None,from_q=None):
-  if not self.can_control():return
+  if not self.can_control() or self.sim.estop or not self.sim.enabled:return
   self.pause()
   start_q=self.sim.current_q.copy() if from_q is None else list(from_q)
   dur=max(0.08,float(duration_s))
@@ -334,13 +359,14 @@ class Studio(QWidget):
   anim=self.simAnim
   u=min(1.0,(time.monotonic()-anim['t0'])/anim['dur'])
   q=[a+(b-a)*u for a,b in zip(anim['start'],anim['target'])]
+  self.sim.sync_current(q)
   self.display(q,'操控模拟')
   if u>=1.0:
-   self.sim.sync_current(q)
    nxt=anim['queue']
    if nxt:
-    next_q,next_dur=nxt.pop(0)
-    self.start_sim_move(next_q,next_dur,nxt)
+    next_q,next_dur,next_cmd,next_wire=nxt.pop(0)
+    self.sim.last_command=next_cmd;self.sim.last_wire=next_wire;self._refresh_sim_ui()
+    self.start_sim_move(next_q,next_dur,nxt,from_q=q)
    else:
     self.stop_sim_anim();self.sync_cart_from_view()
     self.msg.setText('模拟执行完成（实机 TX 已锁定，未下发真实指令）')
@@ -369,21 +395,23 @@ class Studio(QWidget):
    self.msg.setText('没有可执行的点位。');return False
   self.tabs.setCurrentIndex(0)
   queue=[]
-  cur=self.view.q.copy()
+  start_q=self.sim.current_q.copy()
+  cur=start_q.copy()
   for _,q in frames:
    plan=plan_move_j(cur,q,self.sim.speed_pct)
    if not plan.ok:
     self.msg.setText(plan.reason);return False
    if not plan.noop:
-    queue.append((list(plan.target_q),plan.duration_s))
+    queue.append((list(plan.target_q),plan.duration_s,plan.command,plan.wire_frame))
     cur=list(plan.target_q)
   if not queue:
-   self.msg.setText('所有点位均为零位移，无需执行。');return True
-  first_q,first_dur=queue.pop(0)
-  self.sim.last_command=format_command('MOVEJ',first_q)
+   self.display(start_q,'操控模拟')
+   self.msg.setText('所有点位相对当前使能位置均为零位移，无需执行。');return True
+  first_q,first_dur,first_cmd,first_wire=queue.pop(0)
+  self.sim.last_command=first_cmd;self.sim.last_wire=first_wire
   self._refresh_sim_ui()
   self.msg.setText(f'正在模拟执行 {len(queue)+1} 个点位（可随时点击急停中断）')
-  self.start_sim_move(first_q,first_dur,queue)
+  self.start_sim_move(first_q,first_dur,queue,from_q=start_q)
   return True
  def page(self,i):
   if i in (1,2) and not self.can_control():
@@ -394,24 +422,36 @@ class Studio(QWidget):
  def toggle(self,key,x):
   setattr(self.view,key,x);self.view.update()
  def editable(self):
-  return self.can_control() and not self.view.frozen and self.source in ('离线','点位','示例','手动','操控模拟')
+  return self.can_control() and not self.sim.estop and not self.view.frozen and self.source in ('离线','点位','示例','手动','操控模拟')
  def edit(self,i,v):
   if not self.editable():
    s,b=self.ctrl[i]
    with QSignalBlocker(s),QSignalBlocker(b):
     s.setValue(round(self.view.q[i]*100));b.setValue(self.view.q[i])
+   if self.can_control() and self.sim.estop:
+    self.msg.setText('急停锁存中，请先点击“解急停”。')
    return
-  self.pause();q=self.view.q.copy();q[i]=v
+  self.pause();self.stop_sim_anim();q=self.view.q.copy();q[i]=v
   plan=plan_move_j(self.sim.current_q,q,self.sim.speed_pct)
   self.cmdPreview.setText(f'[离线模拟 · 预览] {plan.command or plan.reason}')
   try:self.display(q,'操控模拟')
   except ValueError as exc:self.msg.setText(str(exc))
  def home(self):
-  if self.can_control():
-   self.pause();self.stop_sim_anim();self.display(HOME);self.msg.setText('L 形示例   /   仅供离线预览')
+  if not self.can_control():return
+  if self.sim.estop:self.msg.setText('急停锁存中，请先点击“解急停”。');return
+  self.pause();self.stop_sim_anim();self.display(HOME)
+  if self.sim.enabled:
+   plan=plan_move_j(self.sim.current_q,HOME,self.sim.speed_pct)
+   self.cmdPreview.setText(f'[离线模拟 · 预览] {plan.command or plan.reason}')
+  self.msg.setText('L 形示例   /   已载入目标预览（点击执行 MoveJ 移动，或仅离线观察）')
  def resting(self):
-  if self.can_control():
-   self.pause();self.stop_sim_anim();self.display(INIT);self.msg.setText('收纳参考   /   主控启动缓存，未测量实体姿态')
+  if not self.can_control():return
+  if self.sim.estop:self.msg.setText('急停锁存中，请先点击“解急停”。');return
+  self.pause();self.stop_sim_anim();self.display(INIT)
+  if self.sim.enabled:
+   plan=plan_move_j(self.sim.current_q,INIT,self.sim.speed_pct)
+   self.cmdPreview.setText(f'[离线模拟 · 预览] {plan.command or plan.reason}')
+  self.msg.setText('收纳参考   /   主控启动缓存，已载入目标预览')
  def refresh_mount(self):
   feedback=self.mode==MODE_READONLY and self.source in ('主控缓存','冻结')
   self.mount.setVisible(feedback)
@@ -431,6 +471,8 @@ class Studio(QWidget):
   if not raw:self.detailBtn.setEnabled(False)
   self.view.frozen=source=='冻结';self.view.q=list(v)
   self.view.source=source
+  if self.can_control() and not self.sim.enabled and not self.sim.estop:
+   self.sim.sync_current(self.view.q)
   for i,((s,b),x,(a,c),(state,name)) in enumerate(zip(self.ctrl,v,LIMITS,self.states)):
    with QSignalBlocker(s),QSignalBlocker(b):
     k=round(x*100);s.setRange(min(k,a*100),max(k,c*100));s.setValue(k)
@@ -488,7 +530,8 @@ class Studio(QWidget):
   self.trackSource="离线示例 · 非实测";self.frames=[(2*i,v.copy()) for i,v in enumerate([HOME,[35,22,72,30,25,60],[-25,15,110,-35,-40,-65],HOME])]
  def demo(self):
   if not self.can_control():return
-  self.pause();self._load_demo();self.showtime(0)
+  if self.sim.estop:self.msg.setText('急停锁存中，请先点击“解急停”。');return
+  self.pause();self.stop_sim_anim();self._load_demo();self.showtime(0)
  def add(self):
   if not self.editable():return
   require_pose(self.view.q)
@@ -497,26 +540,32 @@ class Studio(QWidget):
   self.pause();self.trackSource="离线编辑 · 关键帧";self.t=self.frames[-1][0]+2 if self.frames else 0;self.frames.append((self.t,self.view.q.copy()));self.progress()
  def clear(self):
   if not self.can_control():return
-  self.pause();self.trackSource="离线轨迹";self.frames=[];self.t=0;self.progress();self.home()
+  if self.sim.estop:self.msg.setText('急停锁存中，请先点击“解急停”。');return
+  self.pause();self.stop_sim_anim();self.trackSource="离线轨迹";self.frames=[];self.t=0;self.progress();self.home()
  def start(self):
   if not self.can_control():return
+  if self.sim.estop:self.msg.setText('急停锁存中，请先点击“解急停”后再回放轨迹。');return
+  self.stop_sim_anim()
   if self.playTimer.isActive():self.pause();return
   if len(self.frames)<2:self.msg.setText('播放至少需要两个关键帧');return
   if self.t>=self.frames[-1][0]:self.t=0
   self.startTime=time.monotonic()-self.t;self.play.setText('暂停');self.play.setIcon(transport_icon(True));self.view.moving=True;self.playTimer.start(32)
  def tick(self):
-  if not self.can_control() or not self.playTimer.isActive() or not self.frames:return
+  if not self.can_control() or self.sim.estop or not self.playTimer.isActive() or not self.frames:
+   self.pause();return
   self.showtime(time.monotonic()-self.startTime)
   if self.t>=self.frames[-1][0]:self.pause()
  def scrub(self,value):
-  if not self.can_control():return
-  self.pause()
+  if not self.can_control() or self.sim.estop:return
+  self.pause();self.stop_sim_anim()
   if self.frames:self.showtime(value*self.frames[-1][0]/10000)
  def showtime(self,t):
-  if not self.can_control() or not self.frames:return
+  if not self.can_control() or self.sim.estop or not self.frames:return
   self.t=max(0,min(t,self.frames[-1][0]));i=bisect.bisect_left(self.frames,self.t,key=lambda p:p[0])
   a,x=self.frames[max(0,i-1)];b,y=self.frames[i];u=(self.t-a)/(b-a or 1)
-  self.display(y if u==1 else [v+(w-v)*u for v,w in zip(x,y)],'导入 CSV' if self.trackSource.startswith('导入') else '离线');self.progress()
+  q_now=y if u==1 else [v+(w-v)*u for v,w in zip(x,y)]
+  if self.sim.enabled:self.sim.sync_current(q_now)
+  self.display(q_now,'导入 CSV' if self.trackSource.startswith('导入') else '离线');self.progress()
  def import_record(self):
   path=QFileDialog.getOpenFileName(self,'导入原始记录','','只读记录 (*.csv)')[0]
   if not path:return
