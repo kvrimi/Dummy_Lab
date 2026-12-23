@@ -1,5 +1,5 @@
 from finish import rounded
-from economic import DIMENSIONS
+from economic import DIMENSIONS,INIT
 import ctypes as ct
 from pathlib import Path
 from functools import lru_cache
@@ -16,13 +16,22 @@ def transform(axis,angle,offset):
  m=np.eye(4);c=cos(radians(angle));s=sin(radians(angle))
  i=(axis+1)%3;k=(axis+2)%3;m[i,i]=m[k,k]=c;m[i,k]=-s;m[k,i]=s;m[:3,3]=offset
  return m
-def chain(q):
+# Local STEP rotation axes for this assembly, independent of motor polarity.
+# Reverse travel about the startup pose, never the absolute controller readings.
+MOUNT_AXIS=(1,-1,-1,1,-1,-1)
+def chain(q,*,mounted=False):
  h,d,l,f,e,w=DIMENSIONS
  m=[np.eye(4)]
- for axis,a,pos in zip([2,1,1,0,1,0], [q[0],q[1],q[2]-90,*q[3:]],[(0,0,0),(d,0,h),(0,0,l),(0,0,e),(f,0,0),(0,0,0)]):
+ offsets=[(0,0,0),(d,0,h),(0,0,l),(0,0,e),(f,0,0),(0,0,0)]
+ for i,(axis,pos) in enumerate(zip([2,1,1,0,1,0],offsets)):
+  a=q[i]
+  if mounted:
+   a=INIT[i]+MOUNT_AXIS[i]*(a-INIT[i])
+  if i==2:a-=90  # STEP elbow alignment, including in the mounted view
   m.append(m[-1]@transform(axis,a,pos))
  return np.array(m)
-def tip(q):return chain(q)[6]@transform(1,90,(DIMENSIONS[-1],0,0))
+def tool_frame(frames):return frames[6]@transform(1,90,(DIMENSIONS[-1],0,0))
+def tip(q):return tool_frame(chain(q))
 @lru_cache(maxsize=1)
 def mesh():
   """One immutable mesh, individual cameras and render layers per viewport."""
@@ -37,7 +46,10 @@ class View(QWidget):
   super().__init__();self.setMinimumSize(420,340)
   self.v,self.i=mesh()
   self.source='离线';self.q=[0,0,90,0,0,0];self.ref=None;self.shell=True;self.guides=False;self.labels=True;self.grid=True
+  self.mounted=False
   self.drag=None;self._layers={};self.reset()
+ def model_frames(self):
+  return chain(self.q,mounted=self.mounted)
  def hideEvent(self,event):
   self._layers.clear()
   self.drag=None
@@ -67,11 +79,11 @@ class View(QWidget):
     for line in [([i,-650,0,1],[i,650,0,1]),([-650,i,0,1],[650,i,0,1])]:p.drawLine(*[pt(cam@x) for x in line])
   p.save();p.translate(pt(cam@[0,0,0,1]));p.scale(scale,scale*(.15+abs(sin(b))))
   shadow=QRadialGradient(12,0,107);shadow.setColorAt(0,QColor(10,40,65,85));shadow.setColorAt(1,QColor(20,52,80,0));p.setBrush(shadow);p.setPen(Qt.NoPen);p.drawEllipse(QPointF(12,0),107,107);p.restore()
-  def layer(q,ghost):
-   mats=cam@chain(q)
+  def layer(frames,ghost):
+   mats=cam@frames
    ss=1 if self.drag or self.moving or w*h>2000000 else 2
    # Drop an obsolete layer before allocating its replacement.
-   key=(w,h,ss,self.shell,cam.tobytes(),tuple(q))
+   key=(w,h,ss,self.shell,mats.tobytes())
    cached=self._layers.get(ghost)
    if cached is not None and cached[0]==key:
     p.drawImage(self.rect(),cached[1])
@@ -87,7 +99,9 @@ class View(QWidget):
    return mats
   if self.ref is not None:layer(self.ref,1)
   else:self._layers.pop(1,None)
-  m=layer(self.q,0)
+  frames=self.model_frames()
+  tool=tool_frame(frames)
+  m=layer(frames,0)
   def proj(i,x=0,y=0,z=0):return pt(m[i]@[x,y,z,1])
   end=proj(6,DIMENSIONS[-1])
   if self.guides:
@@ -98,7 +112,7 @@ class View(QWidget):
    for i in [2,3,5]:p.drawLine(proj(i,0,-54),proj(i,0,54))
    for x in path:p.drawEllipse(x,3,3)
   for col,axis in zip(['#d95a45','#32a66b','#347ad5'],np.eye(3)):
-   p.setPen(QPen(QColor(col),1.6));p.drawLine(end,pt(cam@tip(self.q)@[*list(axis*34),1]))
+   p.setPen(QPen(QColor(col),1.6));p.drawLine(end,pt(cam@tool@[*list(axis*34),1]))
   p.setFont(QFont('Consolas',10,QFont.Bold))
   if self.labels:
    prev=[]
@@ -109,13 +123,14 @@ class View(QWidget):
     p.setPen(QPen(QColor('#534866'),1));p.drawLine(anchor,center);p.setPen(Qt.NoPen);p.setBrush(QColor('#242129'));p.drawRoundedRect(r,6,6)
     p.setPen(Qt.white);p.drawText(r,Qt.AlignCenter,'J'+str(i+1))
   p.setPen(QColor('#554b69'));p.setFont(QFont('Microsoft YaHei UI',9));p.drawText(16,25,'STEP     ·     '+('装饰外壳' if self.shell else '原始外观'))
+  if self.mounted:p.drawText(155,25,'装配轴向   J2 / J3 / J5 / J6   ·   未标定')
   if self.source in ('主控缓存','历史帧','冻结','导入 CSV'):
    text=self.source+'   /   未核实 · 逐轴状态未知'
    r=QRectF(w-258,h-43,245,30)
    p.setPen(Qt.NoPen);p.setBrush(QColor('#302535'));p.drawRoundedRect(r,12,12)
    p.setPen(QColor('#f6eeff'));p.drawText(r,Qt.AlignCenter,text)
   if self.ref is not None:
-   d=np.linalg.norm(tip(self.q)[:3,3]-tip(self.ref)[:3,3]);p.setPen(QColor('#a55700'));p.drawText(16,47,f'橙色参考   Δ XYZ  {d:.2f} mm')
+   d=np.linalg.norm(tool[:3,3]-tool_frame(self.ref)[:3,3]);p.setPen(QColor('#a55700'));p.drawText(16,47,f'橙色参考   Δ XYZ  {d:.2f} mm')
   if self.frozen:p.fillRect(self.rect(),QColor(255,255,255,130));p.setPen(QColor('#a33c14'));p.drawText(self.rect(),Qt.AlignCenter,'画面已冻结   /   非实时')
   p.end()
  moving=False
