@@ -111,7 +111,7 @@ class Studio(QWidget):
   w,l=card('stage');left.addWidget(w,1)
   self.ref=button('设为参考',self.reference)
   self.mount=check('装配轴向',True,self.refresh_mount)
-  self.mount.setToolTip(f'仅在监视和冻结画面中反向显示 {MOUNT_REVERSED} 相对启动姿态的转动。J6 跟随主控原角。\n取消勾选可对照主控模型。关节读数、越界判断、末端数值和导出记录均保持原样。')
+  self.mount.setToolTip(f'只读监视和冻结画面中，{MOUNT_REVERSED} 相对启动姿态反向显示。\n取消勾选可对照主控模型。关节读数、越界判断、末端数值和导出记录均保持原样。')
   l.addLayout(row(label('姿态视图','heading'),None,self.mount,self.ref,*[button(n,lambda i=i:self.view.reset(i)) for i,n in enumerate(['复位视角','正视','侧视','俯视'])]))
   l.addWidget(self.view,1)
   self.shell=check('装饰外壳',True,lambda x:self.toggle('shell',x))

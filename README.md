@@ -14,9 +14,11 @@
 
 ## 快速开始
 
-如果已有 **Windows x64 运行包**，请保留 `rimi.exe` 同目录的 `_internal` 文件夹，双击 `rimi.exe` 即可。运行上位机无需编译或烧录主控固件。
+**唯一启动入口为 `studio\HGLStudio-Qt\dist\2.6\rimi\rimi.exe`**。有 Windows x64 运行包时，直接双击其中的 `rimi.exe`，保留同目录的 `_internal` 文件夹。无需连接机械臂或烧录固件。
 
-**从源码运行**需要 Windows x64、Python 3.12 和 MinGW-w64 g++。在仓库根目录打开 PowerShell，先检查工具版本。
+### 开发者构建运行包
+
+Git 只同步源码。首次构建需要 Windows x64、Python 3.12 和 MinGW-w64 g++。在仓库根目录打开 PowerShell，先检查工具版本。
 
 ```powershell
 python --version
@@ -30,12 +32,10 @@ Set-Location .\studio\HGLStudio-Qt
 python -m venv .venv
 .\.venv\Scripts\python.exe -E -s -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -E -s -m pip check
-.\.venv\Scripts\python.exe -E -s prepare.py
-g++ -std=c++17 -O3 -static -shared -s raster.cpp -o raster.dll
-.\run.cmd
+.\.venv\Scripts\python.exe -E -s build.py
 ```
 
-后续双击 [run.cmd](studio/HGLStudio-Qt/run.cmd) 启动。`.venv`、`robot.npz` 和 `raster.dll` 由每个工作副本自行生成。缺少网格时，`prepare.py` 会读取仓库中的 [STEP 网格](studio/HGLStudio-Qt/assets/step-mesh.json.gz)，无需旧归档目录。
+更新源码后，关闭已打开的 rimi，在 `studio/HGLStudio-Qt/` 执行 `.\.venv\Scripts\python.exe -E -s build.py`，即可更新原位置的 EXE。构建脚本使用仓库内的 [STEP 网格](studio/HGLStudio-Qt/assets/step-mesh.json.gz)，不依赖旧归档。
 
 ### 第一次离线预演
 
@@ -47,11 +47,11 @@ g++ -std=c++17 -O3 -static -shared -s raster.cpp -o raster.dll
 
 ## 装配轴向
 
-根据 [PR #2](https://github.com/kvrimi/Dummy_Lab/pull/2) 后的现场反馈，**J6 已恢复跟随主控原角**。只读模型仅反向显示 J2、J3、J5 相对启动姿态的转动。J1、J4 保持原方向。收到有效监视帧后，“装配轴向”默认勾选，断开后的冻结画面也可切换对照。
+收到有效监视帧后，“装配轴向”默认勾选。**J6 的只读转向已反转**，画面上方显示“装配反向   J2 / J3 / J5 / J6”。J1、J4 保持原方向，断开后的冻结画面沿用同一规则。取消勾选可以对照主控模型。
 
 | 取消勾选 · 主控轴向 | 默认勾选 · 装配轴向 |
 | :---: | :---: |
-| ![同一组模拟回读按主控轴向绘制](research_timeline/2026-12-23_J6显示与关节越界复核/direct.png) | ![同一组模拟回读按装配轴向绘制](research_timeline/2026-12-23_J6显示与关节越界复核/mount.png) |
+| ![同一组模拟回读按主控轴向绘制](research_timeline/2026-12-23_J6只读转向与EXE入口/direct.png) | ![同一组模拟回读按装配轴向绘制](research_timeline/2026-12-23_J6只读转向与EXE入口/mount.png) |
 
 两图使用同一组离线输入 `[8, −62, 176, 12, 22, 35]°`。以 J2 为例，回读从 −75° 变为 −62°，变化量为 +13°。勾选后，模型从参考姿态向相反方向转动 13°，关节栏和 CSV 仍记录 −62°。
 
@@ -79,7 +79,7 @@ foreach ($test in $tests) {
 | 调参、点位、诊断、超时、断线和重连 | [test_lab.py](studio/HGLStudio-Qt/test_lab.py) · [test_review.py](studio/HGLStudio-Qt/test_review.py) |
 | 采样内存、双模式互斥、运动预演和实机指令锁 | [test_memory.py](studio/HGLStudio-Qt/test_memory.py) · [test_dual_mode.py](studio/HGLStudio-Qt/test_dual_mode.py) |
 
-**打包**时先关闭上位机，再在同一目录执行 `.\build.cmd`。输出位于 `dist\2.6\rimi\`，分发时保留整个目录。启动与打包脚本均使用本目录的 `.venv`。
+构建输出在 `dist\2.6\rimi\`，分发时保留整个目录。详见[构建步骤](#开发者构建运行包)。
 
 ## 主控固件
 
@@ -135,7 +135,7 @@ Get-FileHash .\build\Core-STM32F4-fw.bin -Algorithm SHA256
 | 桌面界面、三维关节层级、渲染 | [main.py](studio/HGLStudio-Qt/main.py) · [viewport.py](studio/HGLStudio-Qt/viewport.py) · [raster.cpp](studio/HGLStudio-Qt/raster.cpp) |
 | 只读通信、采样诊断、离线规划 | [monitor.py](studio/HGLStudio-Qt/monitor.py) · [telemetry.py](studio/HGLStudio-Qt/telemetry.py) · [control_sim.py](studio/HGLStudio-Qt/control_sim.py) |
 | 历史实验和审计 | [研发时间线](research_timeline/) · [COM4 采样](research_timeline/2026-12-17_COM4实机调试/) · [J1 台架研究](research_timeline/2026-12-17_J1单轴测试与恢复/) · [2.4 审计与 2.5 验证](research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/) |
-| 主控反馈与限位 | [主控角小数与零位分析](research_timeline/2026-12-23_主控角小数与零位分析/README.md) · [J6 显示与关节越界复核](research_timeline/2026-12-23_J6显示与关节越界复核/README.md) |
+| 主控反馈与限位 | [J6 转向和 EXE 验证](research_timeline/2026-12-23_J6只读转向与EXE入口/README.md) · [主控角小数与零位分析](research_timeline/2026-12-23_主控角小数与零位分析/README.md) · [历史越界复核](research_timeline/2026-12-23_J6显示与关节越界复核/README.md) |
 | 主线变更 | [PR #1 · 只读限制](https://github.com/kvrimi/Dummy_Lab/pull/1) · [PR #2 · 装配轴向](https://github.com/kvrimi/Dummy_Lab/pull/2) · [PR #3 · 上手指南](https://github.com/kvrimi/Dummy_Lab/pull/3) · [PR #4 · J6 显示与固件离线验证](https://github.com/kvrimi/Dummy_Lab/pull/4) |
 
 协作前先同步 `main`，阅读 [AGENTS.md](AGENTS.md)、[HANDOFF.md](HANDOFF.md) 和 [ITERATION_LOG.md](ITERATION_LOG.md)。从主线创建 `feat/<作者>-<主题>` 或 `fix/<作者>-<主题>` 分支。实验记录放入 `research_timeline/YYYY-MM-DD_主题/`，提交后更新交接单和时间线。历史版本见 [Git 标签](https://github.com/kvrimi/Dummy_Lab/tags)。

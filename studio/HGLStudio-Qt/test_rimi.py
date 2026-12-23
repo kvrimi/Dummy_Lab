@@ -32,7 +32,7 @@ def check_mount_axes():
     np.testing.assert_array_equal(viewport.chain(INIT,mounted=True),initial)
     for base in (INIT,[25,-67,169,18,-12,350]):
         before=viewport.chain(base,mounted=True)
-        for i,(axis,sign) in enumerate([(2,1),(1,-1),(1,-1),(0,1),(1,-1),(0,1)]):
+        for i,(axis,sign) in enumerate([(2,1),(1,-1),(1,-1),(0,1),(1,-1),(0,-1)]):
             for travel in (-7,7):
                 q=list(base)
                 q[i]+=travel
@@ -50,9 +50,10 @@ def check_mount_axes():
     a.processEvents()
     assert w.mount.isVisible() and w.mount.isChecked()
     assert w.minimumSizeHint().width()<=1060 and w.minimumSizeHint().height()<=700
-    expected=viewport.chain([12,-70,176,9,16,31])
+    expected=viewport.chain([12,-70,176,9,16,-31])
     np.testing.assert_allclose(w.view.model_frames(),expected)
-    assert viewport.MOUNT_REVERSED=='J2 / J3 / J5'
+    assert viewport.MOUNT_REVERSED=='J2 / J3 / J5 / J6'
+    assert viewport.MOUNT_REVERSED in w.mount.toolTip()
     assert 'J2 低于下限 5.00°' in w.hint.text() and 'J3 高于上限 4.00°' in w.hint.text()
     raw_hint=w.hint.text()
     w.reference()
@@ -72,7 +73,7 @@ def check_mount_axes():
             # Compare wrist-local rotation; upstream display reversals change the global basis.
             frames=w.view.model_frames()
             np.testing.assert_allclose(np.linalg.inv(frames[5])@frames[6],
-                                       viewport.transform(0,roll,(0,0,0)),atol=1e-10)
+                                       viewport.transform(0,-roll,(0,0,0)),atol=1e-10)
             assert w.ctrl[5][1].value()==roll and w.states[5][0].text()==status
             assert ('原角越界' in w.hint.text())==(status=='越界')
             if status=='越界':

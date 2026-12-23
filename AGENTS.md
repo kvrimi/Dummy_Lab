@@ -33,7 +33,7 @@
 
 ## 4. 常用验证命令
 
-先按 [README.md](README.md) 在 `studio/HGLStudio-Qt/` 下用 Python 3.12 建立独立 `.venv` 并准备本地资源。启动、打包和测试均使用该环境，不依赖历史归档。在此目录下执行六项离线回归，使用模拟串口或禁用设备访问。
+先按 [README.md](README.md) 在 `studio/HGLStudio-Qt/` 下用 Python 3.12 建立独立 `.venv` 并准备本地资源。开发、打包和测试均使用该环境，不依赖历史归档。在此目录下执行六项离线回归，使用模拟串口或禁用设备访问。
 
 ```powershell
 .\.venv\Scripts\python.exe -E -s test_offline.py
@@ -44,4 +44,4 @@
 .\.venv\Scripts\python.exe -E -s test_dual_mode.py
 ```
 
-如本地缺少 `robot.npz`，可运行 `.\.venv\Scripts\python.exe -E -s prepare.py` 从已提交的 `assets/step-mesh.json.gz` 重新生成。`run.cmd` 启动源码版，`build.cmd` 打包到 `dist\2.6\rimi\`。
+在上位机目录执行 `.\.venv\Scripts\python.exe -E -s build.py` 构建运行包，缺少 `robot.npz` 时自动从 `assets/step-mesh.json.gz` 生成。日常只启动 `dist\2.6\rimi\rimi.exe`，保留配套的 `_internal` 目录。更新上位机后重新打包并验证 EXE。

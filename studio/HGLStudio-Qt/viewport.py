@@ -18,7 +18,7 @@ def transform(axis,angle,offset):
  return m
 # Local STEP rotation axes for this assembly, independent of motor polarity.
 # Reverse travel about the startup pose, never the absolute controller readings.
-MOUNT_AXIS=(1,-1,-1,1,-1,1)
+MOUNT_AXIS=(1,-1,-1,1,-1,-1)
 MOUNT_REVERSED=' / '.join(f'J{i}' for i,sign in enumerate(MOUNT_AXIS,1) if sign<0)
 def chain(q,*,mounted=False):
  h,d,l,f,e,w=DIMENSIONS
