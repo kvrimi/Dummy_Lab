@@ -63,9 +63,11 @@ assert not w.session['checks'][0].mismatch
 mounted=w.view.model_frames()
 roll=main.np.deg2rad(main.historic[5])
 relative=main.np.linalg.inv(mounted[5])@mounted[6]
-assert main.np.isclose(relative[2,1],main.np.sin(roll))
+assert main.np.isclose(relative[2,1],-main.np.sin(roll))
 w.mount.click()
 assert not w.view.mounted and not main.np.allclose(w.view.model_frames(),mounted)
+direct=w.view.model_frames()
+assert main.np.isclose((main.np.linalg.inv(direct[5])@direct[6])[2,1],main.np.sin(roll))
 assert w.view.q==main.historic and w.values[4].text()=='79.31'
 w.mount.click()
 w.tabs.setCurrentIndex(3);a.processEvents()
