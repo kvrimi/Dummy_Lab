@@ -1,0 +1,11 @@
+{
+  "category": "machine_firmware_authoritative_binary",
+  "has_official_source_code": false,
+  "board_flash_readback_verified": false,
+  "name": "Core-STM32F4-fw_inverse3_v3.bin",
+  "origin": "小宅资料 / 经济款固件 / Core-STM32F4-fw_inverse3_v3.bin",
+  "local_archive_path": "../Dummy_Archive_只读资料/00_固件分类总览/01_本机固件（唯一可信烧录BIN_无官方源码）/Core-STM32F4-fw_inverse3_v3.bin",
+  "size_bytes": 337816,
+  "sha256": "488e3282b543ed72c6a0604a16014183c3b7aa94c2ec6ba6d85901e60cb0f8db",
+  "mcu": "STM32F405RGT6"
+}

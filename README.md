@@ -81,11 +81,12 @@ foreach ($test in $tests) {
 
 构建输出在 `dist\2.6\rimi\`，分发时保留整个目录。详见[构建步骤](#开发者构建运行包)。
 
-## 主控固件
+## 主控固件（本机固件 vs 资料固件）
 
-仓库提供两个独立的构建目标。默认构建复现原版，供逐字节比对。运行 [P0 离线验证脚本](studio/HGLStudio-Qt/firmware/inverse3-v3/p0/check.ps1) 会另外构建禁止使能和运动输出的 ELF，详见[调试记录](research_timeline/2026-12-22_固件P0离线验证/README.md)。**两种产物都不要烧录。**
+为避免将外部开源源码或逆向推导稿误当作原厂源码，仓库在顶层 [firmware/](firmware/) 明确区分两类固件资料：
 
-[inverse3_v3 源码与中文注释](studio/HGLStudio-Qt/firmware/inverse3-v3/)面向 STM32F405。原版重建 BIN 共 337,816 字节，与资料包中的指定参考 BIN 逐字节一致。该校验仅覆盖参考文件，未读回实机 Flash。
+- **本机固件（唯一可信基准 · 无官方源码）**：详见 [firmware/01_本机固件_唯一可信BIN/](firmware/01_本机固件_唯一可信BIN/)。唯一可信官方资料为小宅资料包中的经济款烧录二进制 `Core-STM32F4-fw_inverse3_v3.bin`（`337,816` 字节，SHA-256 `488e3282...cb0f8db`），**官方未提供任何 C/C++ 源码**。
+- **资料固件（参考与逆向推导 · 非原厂源码）**：详见 [firmware/02_资料固件_参考与逆向推导/](firmware/02_资料固件_参考与逆向推导/)。其中 [studio/HGLStudio-Qt/firmware/inverse3-v3/](studio/HGLStudio-Qt/firmware/inverse3-v3/) 是以开源 `switchpi/dummy (auk)` 为底本逆向拼合推导出的机器码等价重建工程（含默认复现目标与 [P0 离线验证脚本](studio/HGLStudio-Qt/firmware/inverse3-v3/p0/check.ps1)，详见[调试记录](research_timeline/2026-12-22_固件P0离线验证/README.md)），仅供机器码核对与离线模拟，**两种构建产物均不得直接当原厂固件烧录**。
 
 > [!WARNING]
 > 原版固件的 `STOP` 入口未直接广播电机失能。主控位置缓存也无法证明六轴均在线或已失能。完成实机核验前，禁止下发未经验证的运动、使能、回零或写参数指令。四项 P0 风险及其依据见[审计报告第 5 节](research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/Rimi-2.4-Audit/检查报告.md)。
