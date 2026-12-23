@@ -110,14 +110,17 @@ class Studio(QWidget):
   right=QVBoxLayout();right.setSpacing(8);body.addLayout(right,3)
   w,l=card('stage');left.addWidget(w,1)
   self.ref=button('设为参考',self.reference)
-  l.addLayout(row(label('姿态视图','heading'),None,self.ref,*[button(n,lambda i=i:self.view.reset(i)) for i,n in enumerate(['复位视角','正视','侧视','俯视'])]))
+  self.mount=check('装配轴向',True,self.refresh_mount)
+  self.mount.setToolTip('仅在监视和冻结画面中反向显示 J2、J3、J5、J6 相对启动姿态的转动。\n取消勾选可对照主控模型。关节读数、末端数值和导出记录均保持原样。')
+  l.addLayout(row(label('姿态视图','heading'),None,self.mount,self.ref,*[button(n,lambda i=i:self.view.reset(i)) for i,n in enumerate(['复位视角','正视','侧视','俯视'])]))
   l.addWidget(self.view,1)
   self.shell=check('装饰外壳',True,lambda x:self.toggle('shell',x))
   l.addLayout(row(self.shell,check('固件轴线',False,lambda x:self.toggle('guides',x)),check('轴号',True,lambda x:self.toggle('labels',x)),check('网格',True,lambda x:self.toggle('grid',x)),None,label('左键旋转   右键平移   滚轮缩放','muted')))
   w,l=card();left.addWidget(w)
   self.selfBtn=button('模型自检',self.selftest);self.verify=button('历史帧校验',self.compare)
   self.detailBtn=button('核对详情',self.details);self.detailBtn.setEnabled(False)
-  l.addLayout(row(label('末端位姿','heading'),label('本地估算 · 不含夹爪','muted'),None,self.selfBtn,self.verify,self.detailBtn))
+  self.poseNote=label('','muted')
+  l.addLayout(row(label('末端位姿','heading'),self.poseNote,None,self.selfBtn,self.verify,self.detailBtn))
   nums=row();self.values=[]
   for i,n in enumerate(['X','Y','Z','RX','RY','RZ']):
    box=QFrame();box.setObjectName('val');bl=QVBoxLayout(box);bl.setContentsMargins(9,5,6,6);bl.setSpacing(3)
@@ -409,6 +412,12 @@ class Studio(QWidget):
  def resting(self):
   if self.can_control():
    self.pause();self.stop_sim_anim();self.display(INIT);self.msg.setText('收纳参考   /   主控启动缓存，未测量实体姿态')
+ def refresh_mount(self):
+  feedback=self.mode==MODE_READONLY and self.source in ('主控缓存','冻结')
+  self.mount.setVisible(feedback)
+  self.view.mounted=feedback and self.mount.isChecked()
+  self.poseNote.setText('按主控角估算 · 未应用装配轴向' if self.view.mounted else '本地估算 · 不含夹爪')
+  self.view.update()
  def display(self,v,source='离线'):
   if self.worker and source!="主控缓存":return
   raw=source in ('主控缓存','历史帧','冻结')
@@ -440,12 +449,13 @@ class Studio(QWidget):
     text='临界值有约 ±0.005° 舍入误差。'+text
    text='逐轴反馈年龄未知，初值可能来自缺轴。'+text
   self.hint.setText(text or '回读角直映   /   关节范围按主控配置')
-  self.jtitle.setText('操控模式 · 模拟' if self.editable() else source)
-  self.view.update()
+  title=source+' · 原始角' if raw else source
+  self.jtitle.setText('操控模式 · 模拟' if self.editable() else title)
+  self.refresh_mount()
  def reference(self):
   if self.view.ref is None and self.view.frozen:return
-  self.view.ref=self.view.q.copy() if self.view.ref is None else None
-  self.ref.setText('移除参考' if self.view.ref else '设为参考');self.view.update()
+  self.view.ref=self.view.model_frames() if self.view.ref is None else None
+  self.ref.setText('移除参考' if self.view.ref is not None else '设为参考');self.view.update()
  def selftest(self):
   self.pause()
   try:self.msg.setText(f'501 组正解对照通过   ·   最大位置差 {validate():.2e} mm   /   仅验证模型')
