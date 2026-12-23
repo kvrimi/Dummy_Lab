@@ -18,7 +18,8 @@ def transform(axis,angle,offset):
  return m
 # Local STEP rotation axes for this assembly, independent of motor polarity.
 # Reverse travel about the startup pose, never the absolute controller readings.
-MOUNT_AXIS=(1,-1,-1,1,-1,-1)
+MOUNT_AXIS=(1,-1,-1,1,-1,1)
+MOUNT_REVERSED=' / '.join(f'J{i}' for i,sign in enumerate(MOUNT_AXIS,1) if sign<0)
 def chain(q,*,mounted=False):
  h,d,l,f,e,w=DIMENSIONS
  m=[np.eye(4)]
@@ -123,7 +124,7 @@ class View(QWidget):
     p.setPen(QPen(QColor('#534866'),1));p.drawLine(anchor,center);p.setPen(Qt.NoPen);p.setBrush(QColor('#242129'));p.drawRoundedRect(r,6,6)
     p.setPen(Qt.white);p.drawText(r,Qt.AlignCenter,'J'+str(i+1))
   p.setPen(QColor('#554b69'));p.setFont(QFont('Microsoft YaHei UI',9));p.drawText(16,25,'STEP     ·     '+('装饰外壳' if self.shell else '原始外观'))
-  if self.mounted:p.drawText(155,25,'装配轴向   J2 / J3 / J5 / J6   ·   未标定')
+  if self.mounted:p.drawText(155,25,f'装配反向   {MOUNT_REVERSED}   ·   未标定')
   if self.source in ('主控缓存','历史帧','冻结','导入 CSV'):
    text=self.source+'   /   未核实 · 逐轴状态未知'
    r=QRectF(w-258,h-43,245,30)
