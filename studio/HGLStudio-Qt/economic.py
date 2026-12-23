@@ -28,8 +28,23 @@ def axis_state(i, x):
         return '临界'
     return '同初值' if x == INIT[i] else '未知'
 
-def warning(q, pose):
-    parts = violations(q)
+def limit_excess(i, x):
+    """Distance outside the controller target range, using the unmodified reading."""
+    lo, hi = LIMITS[i]
+    if not isfinite(x):
+        return '非有限值'
+    if lo <= x <= hi:
+        return ''
+    amount = lo-x if x < lo else x-hi
+    value = f'{amount:.2f}°' if amount >= .005 else '不足 0.005°'
+    return ('低于下限 ' if x < lo else '高于上限 ') + value
+
+def warning(q, pose, *, readback=False):
+    if readback:
+        excess = [f'J{i+1} {msg}' for i,x in enumerate(q) if (msg := limit_excess(i,x))]
+        parts = ['原角越界（软件目标范围）  ' + '  ·  '.join(excess)] if excess else []
+    else:
+        parts = violations(q)
     if abs(pose[4]) >= 89.18:
         parts.append('近欧拉奇异，RX / RZ 耦合')
     if abs(q[4]) < .5:
