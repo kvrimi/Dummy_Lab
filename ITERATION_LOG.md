@@ -41,3 +41,4 @@
 | 2026-12-23 | GPT Codex | `fix/codex-readme-rimi26` · rimi 2.6 | [PR #2](https://github.com/kvrimi/Dummy_Lab/pull/2) 合入后重写项目首页，补充双模式操作、同一帧的四轴显示对照、离线回归和固件复现说明。仓库内链接、图片路径、`pip check` 和六项离线回归均通过，未连接实机。 | `91427a9` · [项目首页](README.md) · [交接单](HANDOFF.md) |
 | 2026-12-23 | GPT Codex | `main` → `fix/codex-firmware-p0` | 合入四轴显示修复及最新文档，保留 P0 固件。六项离线回归、P0 模拟验证通过。重新打包 rimi 2.6，复测 EXE 内模块，六张预览与源码版逐字节一致。未连接实机。 | `49588c4` · [同步与打包验证](research_timeline/2026-12-23_固件分支同步与打包验证/README.md) |
 | 2026-12-23 | GPT Codex | `fix/codex-j6-display-limits` → `fix/codex-firmware-p0` | J6 恢复按主控原角显示，保留 J2、J3、J5 的装配反向。提示原角偏离软件目标范围的度数。复核 540 帧旧记录，当前现场仍待取证。六项离线回归、打包、六张预览比对和包内模块复测通过，未连接实机。 | `2871a27`、`8df48c1` · [J6 与越界复核](research_timeline/2026-12-23_J6显示与关节越界复核/README.md) |
+| 2026-12-23 | GPT Codex | `fix/codex-firmware-p0` · 技术报告 | 追溯反馈圈数、启动参考角和两位小数回包，复核 9 份历史 CSV 共 540 帧。区分非零静止值、末位波动与缺轴缓存。当前机械零位尚未实测。 | `55bfc0b` · [主控角小数与零位分析](research_timeline/2026-12-23_主控角小数与零位分析/README.md) |
