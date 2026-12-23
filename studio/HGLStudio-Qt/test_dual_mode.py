@@ -12,6 +12,8 @@ from control_sim import (
     MODE_CONTROL,
     ControlSimulator,
     HardwareTxLockedError,
+    build_wire_command,
+    format_command,
     plan_move_j,
     solve_ik_dls,
 )
@@ -37,6 +39,13 @@ def test_planner_safety():
     assert not plan_move_j(HOME, [float('nan'), 0, 90, 0, 0, 0]).ok
     assert not plan_move_j(HOME, [0, -76, 180, 0, 0, 0]).ok
 
+    # 4. 7-parameter speed field and wire-frame vs escaped UI preview separation
+    assert p.wire_frame == b'&1.00,0.00,90.00,0.00,0.00,2.00,50\n'
+    assert p.wire_frame.endswith(b'\n') and not p.wire_frame.endswith(b'\\n')
+    assert p.command.endswith(',50\\n')
+    assert build_wire_command('START') == b'!START\n'
+    assert format_command('START') == '!START\\n'
+
 
 def test_ik_roundtrip():
     seeds = [
@@ -55,17 +64,29 @@ def test_ik_roundtrip():
     ok, _, _, _, _ = solve_ik_dls([900, 900, 900, 0, 0, 0], HOME)
     assert not ok
 
+    # Single-step wrist-flip / configuration jump guard
+    far_pose = fk([25, 0, 90, 0, 0, 0], candidate)
+    ok_jump, _, _, _, msg_jump = solve_ik_dls(far_pose, HOME, max_joint_jump_deg=10.0)
+    assert not ok_jump and '跳变' in msg_jump
+
 
 def test_safety_interlocks():
     sim = ControlSimulator(INIT)
     assert not sim.enabled and not sim.estop and sim.real_tx_locked
 
-    # Hardware TX always hard-locked
+    # Hardware TX always hard-locked (both TX lock AND reducer polarity verification lock)
     try:
         sim.guard_hardware_tx()
         raise AssertionError('expected HardwareTxLockedError')
     except HardwareTxLockedError:
         pass
+    sim.real_tx_locked = False
+    try:
+        sim.guard_hardware_tx()
+        raise AssertionError('expected polarity lock HardwareTxLockedError')
+    except HardwareTxLockedError:
+        pass
+    sim.real_tx_locked = True
 
     # Cannot move while disabled
     assert not sim.prepare_move_j(INIT, HOME).ok
@@ -201,7 +222,7 @@ def test_qt_dual_mode():
             assert w.deckStack.currentIndex() == idx
             check_panel_readability(w.deckStack)
 
-        # Enable -> execute MoveJ -> E-stop interrupts
+        # Enable -> execute MoveJ -> E-stop interrupts AND locks out all replay/preset paths
         assert w.sim_enable()
         assert w.execJBtn.isEnabled() and w.execLBtn.isEnabled()
         w.ctrl[0][1].setValue(25.0)
@@ -211,18 +232,32 @@ def test_qt_dual_mode():
         assert w.simAnim is not None
         QTest.qWait(80)
         w.sim_estop()
+        stopped_q = w.view.q.copy()
         assert w.sim.estop and not w.sim.enabled and w.simAnim is None
+        w.home(); w.resting(); w.start(); w.edit(0, 0.0)
+        assert not w.playTimer.isActive() and w.view.q == stopped_q
         w.sim_reset_estop()
         assert not w.sim.estop and not w.sim.enabled
+        w.home()
 
-        # Re-enable -> test Cartesian MoveL sub-mode jog & IK execution
+        # Re-enable -> verify unexecuted slider draft does NOT corrupt MoveL or execute_points_sim start pose
         assert w.sim_enable()
+        assert w.sim.current_q == HOME
+        w.ctrl[0][1].setValue(40.0)  # unexecuted draft
+        assert w.view.q[0] == 40.0 and w.sim.current_q == HOME
+        assert w.execute_points_sim([(2.0, [15.0, 0.0, 90.0, 0.0, 0.0, 0.0])])
+        assert w.simAnim is not None and w.simAnim['start'] == HOME
+        w.stop_sim_anim()
+        w.sim.sync_current(HOME); w.display(HOME, '操控模拟')
+        w.ctrl[0][1].setValue(35.0)  # unexecuted draft before switching to MoveL
         w.set_ctrl_submode(1)
         a.processEvents()
+        assert w.view.q == HOME
         check_panel_readability(w.deckStack)
         w.cart_jog(0, 1)  # +5 mm in X
         w.sim_exec_l()
         assert w.simAnim is not None
+        assert w.sim.last_wire.startswith(b'&') and w.sim.last_wire.endswith(b',30\n')
         w.tabs.setCurrentWidget(w.lab)
 
         # Back to readonly mode (auto-disarms sim)
