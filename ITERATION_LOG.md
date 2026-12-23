@@ -1,6 +1,6 @@
 # Dummy 机械臂项目历史迭代时间线（Iteration Log）
 
-> 本文档按时间正序记录截至 `2026-12-22` 的全部研究、固件分析、实机调试与上位机迭代。
+> 本文档按时间正序记录研究、固件分析、实机调试与上位机迭代。
 > 第一节记录迁移前的历史版本，路径相对原资料目录，状态为当时进度。统一仓库的迭代见第二节，当前主线与交接事项见 [HANDOFF.md](HANDOFF.md)。
 
 ---
@@ -37,3 +37,4 @@
 | 2026-12-22 | GPT Codex | `fix/codex-readonly-mode` · rimi 2.6 | 未连接、监视中、断开后三种只读状态均锁定关节、点位、轨迹和调参编辑。切换模式时隔离姿态并停止模拟回放。六项离线回归无跳过，模拟串口、鼠标键盘切换及三档缩放检查通过。未连接实机。 | `594a228` · [只读界面](studio/HGLStudio-Qt/docs/readonly-2.6.png) |
 | 2026-12-22 | GPT Codex | `fix/codex-readonly-mode` → `main` | 合并 rimi 2.6 独立环境、MoveJ / MoveL 面板可读性与只读模式修复，同步交接单。合并前复跑 `pip check` 和六项离线回归，全部通过，无跳过。实机控制仍锁定。 | [PR #1](https://github.com/kvrimi/Dummy_Lab/pull/1) · `373bb58`、`d2e7834`、`594a228` |
 | 2026-12-22 | GPT Codex | `fix/codex-rimi-axis-display` · rimi 2.6 | 只读监视和冻结模型默认按现场反馈修正 J2、J3、J5、J6 的相对转向，可切回主控轴向。保留原始角度、位姿核对、CSV 和离线操控。六项离线回归、三档缩放检查及打包通过。未连接实机，J6 实际减速比和装配零位待核实。 | `3e65a16` · [原因分析与离线对照](research_timeline/2026-12-22_rimi只读装配轴向/) |
+| 2026-12-23 | GPT Codex | `fix/codex-readme-rimi26` · rimi 2.6 | [PR #2](https://github.com/kvrimi/Dummy_Lab/pull/2) 合入后重写项目首页，补充双模式操作、同一帧的四轴显示对照、离线回归和固件复现说明。仓库内链接、图片路径、`pip check` 和六项离线回归均通过，未连接实机。 | `91427a9` · [项目首页](README.md) · [交接单](HANDOFF.md) |
