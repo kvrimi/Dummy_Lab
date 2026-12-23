@@ -83,7 +83,7 @@ foreach ($test in $tests) {
 
 ## 主控固件
 
-本分支保留两个独立的构建目标。默认构建复现原版，供逐字节比对。运行 [P0 离线验证脚本](studio/HGLStudio-Qt/firmware/inverse3-v3/p0/check.ps1) 会另外构建禁止使能和运动输出的 ELF，详见[调试记录](research_timeline/2026-12-22_固件P0离线验证/README.md)。**两种产物都不要烧录。**
+仓库提供两个独立的构建目标。默认构建复现原版，供逐字节比对。运行 [P0 离线验证脚本](studio/HGLStudio-Qt/firmware/inverse3-v3/p0/check.ps1) 会另外构建禁止使能和运动输出的 ELF，详见[调试记录](research_timeline/2026-12-22_固件P0离线验证/README.md)。**两种产物都不要烧录。**
 
 [inverse3_v3 源码与中文注释](studio/HGLStudio-Qt/firmware/inverse3-v3/)面向 STM32F405。原版重建 BIN 共 337,816 字节，与资料包中的指定参考 BIN 逐字节一致。该校验仅覆盖参考文件，未读回实机 Flash。
 
@@ -135,7 +135,8 @@ Get-FileHash .\build\Core-STM32F4-fw.bin -Algorithm SHA256
 | 桌面界面、三维关节层级、渲染 | [main.py](studio/HGLStudio-Qt/main.py) · [viewport.py](studio/HGLStudio-Qt/viewport.py) · [raster.cpp](studio/HGLStudio-Qt/raster.cpp) |
 | 只读通信、采样诊断、离线规划 | [monitor.py](studio/HGLStudio-Qt/monitor.py) · [telemetry.py](studio/HGLStudio-Qt/telemetry.py) · [control_sim.py](studio/HGLStudio-Qt/control_sim.py) |
 | 历史实验和审计 | [研发时间线](research_timeline/) · [COM4 采样](research_timeline/2026-12-17_COM4实机调试/) · [J1 台架研究](research_timeline/2026-12-17_J1单轴测试与恢复/) · [2.4 审计与 2.5 验证](research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/) |
-| 主线变更 | [PR #1 · 独立环境、面板对比度与只读限制](https://github.com/kvrimi/Dummy_Lab/pull/1) · [PR #2 · 四轴显示修正](https://github.com/kvrimi/Dummy_Lab/pull/2) |
+| 主控反馈与限位 | [主控角小数与零位分析](research_timeline/2026-12-23_主控角小数与零位分析/README.md) · [J6 显示与关节越界复核](research_timeline/2026-12-23_J6显示与关节越界复核/README.md) |
+| 主线变更 | [PR #1 · 只读限制](https://github.com/kvrimi/Dummy_Lab/pull/1) · [PR #2 · 装配轴向](https://github.com/kvrimi/Dummy_Lab/pull/2) · [PR #3 · 上手指南](https://github.com/kvrimi/Dummy_Lab/pull/3) · [PR #4 · J6 显示与固件离线验证](https://github.com/kvrimi/Dummy_Lab/pull/4) |
 
 协作前先同步 `main`，阅读 [AGENTS.md](AGENTS.md)、[HANDOFF.md](HANDOFF.md) 和 [ITERATION_LOG.md](ITERATION_LOG.md)。从主线创建 `feat/<作者>-<主题>` 或 `fix/<作者>-<主题>` 分支。实验记录放入 `research_timeline/YYYY-MM-DD_主题/`，提交后更新交接单和时间线。历史版本见 [Git 标签](https://github.com/kvrimi/Dummy_Lab/tags)。
 
