@@ -14,7 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,QSignalBlocker
 from PySide6.QtGui import QFontDatabase,QFont,QIcon
 from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QSlider,QDoubleSpinBox,QHBoxLayout,QVBoxLayout,QCheckBox,QFrame,QFileDialog,QMessageBox,QSizePolicy)
-from viewport import View,tip,np,ROOT,MOUNT_REVERSED
+from viewport import View,tip,np,ROOT
 from reference_fk import fk,candidate,observed,q as historic
 from monitor import Monitor,FRAME_AGE
 from economic import HOME,LIMITS,INIT,axis_state,warning,require_pose,CACHE_NOTICE,limit_excess
@@ -110,16 +110,14 @@ class Studio(QWidget):
   right=QVBoxLayout();right.setSpacing(8);body.addLayout(right,3)
   w,l=card('stage');left.addWidget(w,1)
   self.ref=button('设为参考',self.reference)
-  self.mount=check('装配轴向',True,self.refresh_mount)
-  self.mount.setToolTip(f'只读监视和冻结画面中，{MOUNT_REVERSED} 相对启动姿态反向显示。\n取消勾选可对照主控模型。关节读数、越界判断、末端数值和导出记录均保持原样。')
-  l.addLayout(row(label('姿态视图','heading'),None,self.mount,self.ref,*[button(n,lambda i=i:self.view.reset(i)) for i,n in enumerate(['复位视角','正视','侧视','俯视'])]))
+  l.addLayout(row(label('姿态视图','heading'),None,self.ref,*[button(n,lambda i=i:self.view.reset(i)) for i,n in enumerate(['复位视角','正视','侧视','俯视'])]))
   l.addWidget(self.view,1)
   self.shell=check('装饰外壳',True,lambda x:self.toggle('shell',x))
   l.addLayout(row(self.shell,check('固件轴线',False,lambda x:self.toggle('guides',x)),check('轴号',True,lambda x:self.toggle('labels',x)),check('网格',True,lambda x:self.toggle('grid',x)),None,label('左键旋转   右键平移   滚轮缩放','muted')))
   w,l=card();left.addWidget(w)
   self.selfBtn=button('模型自检',self.selftest);self.verify=button('历史帧校验',self.compare)
   self.detailBtn=button('核对详情',self.details);self.detailBtn.setEnabled(False)
-  self.poseNote=label('','muted')
+  self.poseNote=label('本地估算 · 不含夹爪','muted')
   l.addLayout(row(label('末端位姿','heading'),self.poseNote,None,self.selfBtn,self.verify,self.detailBtn))
   nums=row();self.values=[]
   for i,n in enumerate(['X','Y','Z','RX','RY','RZ']):
@@ -452,12 +450,6 @@ class Studio(QWidget):
    plan=plan_move_j(self.sim.current_q,INIT,self.sim.speed_pct)
    self.cmdPreview.setText(f'[离线模拟 · 预览] {plan.command or plan.reason}')
   self.msg.setText('收纳参考   /   主控启动缓存，已载入目标预览')
- def refresh_mount(self):
-  feedback=self.mode==MODE_READONLY and self.source in ('主控缓存','冻结')
-  self.mount.setVisible(feedback)
-  self.view.mounted=feedback and self.mount.isChecked()
-  self.poseNote.setText('按主控角估算 · 未应用装配轴向' if self.view.mounted else '本地估算 · 不含夹爪')
-  self.view.update()
  def display(self,v,source='离线'):
   if self.worker and source!="主控缓存":return
   raw=source in ('主控缓存','历史帧','冻结')
@@ -481,7 +473,7 @@ class Studio(QWidget):
    state.setText(axis_state(i,x) if raw else name)
    note=f'J{i+1}  软件目标范围 {a}° 至 {c}°'
    if raw:
-    note+=f'\n主控原角 {x:.2f}°  {limit_excess(i,x)}\n装配轴向仅改变画面，不能判定机械限位。'
+    note+=f'\n主控原角 {x:.2f}°  {limit_excess(i,x)}\n软件目标范围仅作参考，不能判定机械限位。'
    state.setToolTip(note)
    b.setStyleSheet('color:#a12519;background:#ffddd4' if x<a or x>c else
                    'color:#714412;background:#fff0ca' if raw and axis_state(i,x)=='临界' else '')
@@ -497,7 +489,7 @@ class Studio(QWidget):
   self.hint.setText(text or '回读角直映   /   关节范围按主控配置')
   title=source+' · 原始角' if raw else source
   self.jtitle.setText('操控模式 · 模拟' if self.editable() else title)
-  self.refresh_mount()
+  self.view.update()
  def reference(self):
   if self.view.ref is None and self.view.frozen:return
   self.view.ref=self.view.model_frames() if self.view.ref is None else None

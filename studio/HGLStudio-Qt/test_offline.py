@@ -22,7 +22,7 @@ w.home();w.selftest();print(w.msg.text())
 assert '501' in w.msg.text()
 w.reference();w.compare();assert '0.0159' in w.msg.text()
 assert w.values[4].text()=='79.31'
-assert not w.view.mounted and w.mount.isHidden()
+assert not hasattr(w,'mount')
 w.reference();w.demo();w.start();until(lambda:w.t>.2);w.pause();w.scrub(5000);assert w.t==3
 with TemporaryDirectory() as tmp:
  p=pathlib.Path(tmp)/'t.csv'
@@ -54,22 +54,16 @@ monitor.serial.Serial=Device
 w.set_mode(main.MODE_READONLY)
 w.begin(monitor.Monitor());until(lambda:w.last)
 assert not w.ctrl[0][1].isEnabled()
-assert w.view.mounted and w.view.q==main.historic
+assert w.view.q==main.historic
 assert 'J2 低于下限 3.31°' in w.hint.text() and 'J3 高于上限 0.12°' in w.hint.text()
 assert 'J6' not in w.hint.text()
 assert [b.value() for _,b in w.ctrl]==main.historic
-assert w.values[4].text()=='79.31' and '未应用装配轴向' in w.poseNote.text()
+assert w.values[4].text()=='79.31'
 assert not w.session['checks'][0].mismatch
-mounted=w.view.model_frames()
+mapped=w.view.model_frames()
 roll=main.np.deg2rad(main.historic[5])
-relative=main.np.linalg.inv(mounted[5])@mounted[6]
+relative=main.np.linalg.inv(mapped[5])@mapped[6]
 assert main.np.isclose(relative[2,1],-main.np.sin(roll))
-w.mount.click()
-assert not w.view.mounted and not main.np.allclose(w.view.model_frames(),mounted)
-direct=w.view.model_frames()
-assert main.np.isclose((main.np.linalg.inv(direct[5])@direct[6])[2,1],main.np.sin(roll))
-assert w.view.q==main.historic and w.values[4].text()=='79.31'
-w.mount.click()
 w.tabs.setCurrentIndex(3);a.processEvents()
 assert w.diag.query.isEnabled() and not w.points.runBtn.isEnabled()
 assert w.diag.snapshot and w.diag.snapshot[-1][1:7]==tuple(main.historic)
@@ -79,7 +73,7 @@ Device.fail=True
 until(lambda:w.worker is None)
 assert not w.diag.query.isEnabled() and not w.points.runBtn.isEnabled()
 assert w.view.frozen and not w.ctrl[0][1].isEnabled()
-assert w.view.mounted and main.np.array_equal(w.view.model_frames(),mounted)
+assert main.np.array_equal(w.view.model_frames(),mapped)
 with TemporaryDirectory() as tmp:
  p=pathlib.Path(tmp)/'raw.csv'
  QFileDialog.getSaveFileName=lambda *args:(str(p),'')
@@ -88,10 +82,9 @@ with TemporaryDirectory() as tmp:
 frozen=w.view.q.copy()
 w.set_mode(main.MODE_CONTROL)
 assert w.points.runBtn.isEnabled() and w.view.q!=frozen
-assert not w.view.mounted and w.mount.isHidden() and not w.points.view.mounted
 w.set_mode(main.MODE_READONLY)
 assert w.view.frozen and w.view.q==frozen and not w.editable()
-assert w.view.mounted and main.np.array_equal(w.view.model_frames(),mounted)
+assert main.np.array_equal(w.view.model_frames(),mapped)
 assert calls[-1]=='closed' and set(calls[:-1])=={b'#GETJPOS\n',b'#GETLPOS\n'}
 print('PASS',calls)
 w.close()
