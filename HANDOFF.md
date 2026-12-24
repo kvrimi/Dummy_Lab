@@ -7,7 +7,7 @@
 
 ## 1. 当前项目主线状态
 
-- **主线上位机** `rimi 2.6` 的只读监视与冻结模型默认勾选“装配轴向”，对 **J2 / J3 / J5 / J6** 相对启动姿态的转动做反向显示（取消勾选可对照主控轴向；关节栏、原角越界量提示、末端数值、CSV 与离线操控均保持主控原角）。已移除 `run.cmd` / `build.cmd`，改由 `build.py` 打包，日常唯一启动入口统一为 `studio\HGLStudio-Qt\dist\2.6\rimi\rimi.exe`。见[画面对照](README.md#装配轴向)与[验证报告](research_timeline/2026-12-23_J6只读转向与EXE入口/README.md)。
+- **主线上位机** `rimi 2.6` 已移除界面“装配轴向”勾选框与顶部提示字，改为在 [viewport.py](studio/HGLStudio-Qt/viewport.py) 底层代码中直接固定 `AXIS_SIGN = (1, -1, -1, 1, -1, -1)` 处理只读监视与冻结帧（关节栏、原角越界量提示、末端数值、CSV 与离线操控均保持原值）。已移除 `run.cmd` / `build.cmd`，改由 `build.py` 打包，日常唯一启动入口统一为 `studio\HGLStudio-Qt\dist\2.6\rimi\rimi.exe`。
 - **固件分级与读取边界**：已建立顶层 [firmware/](firmware/) 与本地归档 `00_固件分类总览/` 双层分类。**本机固件唯一可信资料是小宅经济款烧录二进制 `Core-STM32F4-fw_inverse3_v3.bin`（`337,816` 字节，无官方源码）**；仓库内的 `studio/HGLStudio-Qt/firmware/inverse3-v3/`（基于 `auk` 的逆向等价推导稿）与归档中的 `V2`、`RTX_30v2`、`PRO`、`Dummy-Robot` 均列为**资料固件**，禁止在后续对话中跨版本乱读或当原厂源码直接采信。
 - **固件构建** `inverse3-v3/` 默认构建仅作机器码等价比对，保留已知风险。[P0 离线验证](research_timeline/2026-12-22_固件P0离线验证/README.md)使用独立构建目标，仅生成禁止使能与运动输出的 ELF。两种产物均未烧录，不能用于实机调试。
 - **模式边界**：启动默认只读。未连接、监视中和断开后均不可编辑关节角、点位、轨迹及 DCE / PID 参数。COM4 只允许 `#GETJPOS` 和 `#GETLPOS`。断开监视后可手动切换到操控模式进行离线模拟，界面急停不能停止实机。

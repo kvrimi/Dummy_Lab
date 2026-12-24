@@ -28,15 +28,17 @@ def check_mount_axes():
     np=main.np
     # Check relative rotations in each link's own frame, including J6 roll
     # which cannot be detected by comparing only the position of the tool.
+    assert not hasattr(w,'mount')
+    assert viewport.AXIS_SIGN==(1,-1,-1,1,-1,-1)
     initial=viewport.chain(INIT)
-    np.testing.assert_array_equal(viewport.chain(INIT,mounted=True),initial)
+    np.testing.assert_array_equal(viewport.chain(INIT,apply_sign=True),initial)
     for base in (INIT,[25,-67,169,18,-12,350]):
-        before=viewport.chain(base,mounted=True)
+        before=viewport.chain(base,apply_sign=True)
         for i,(axis,sign) in enumerate([(2,1),(1,-1),(1,-1),(0,1),(1,-1),(0,-1)]):
             for travel in (-7,7):
                 q=list(base)
                 q[i]+=travel
-                after=viewport.chain(q,mounted=True)
+                after=viewport.chain(q,apply_sign=True)
                 np.testing.assert_array_equal(after[:i+1],before[:i+1])
                 delta=np.linalg.inv(before[i+1])@after[i+1]
                 expected=viewport.transform(axis,sign*travel,(0,0,0))
@@ -48,23 +50,12 @@ def check_mount_axes():
     q=[12,-80,184,9,-16,31]
     w.display(q,'主控缓存')
     a.processEvents()
-    assert w.mount.isVisible() and w.mount.isChecked()
     assert w.minimumSizeHint().width()<=1060 and w.minimumSizeHint().height()<=700
     expected=viewport.chain([12,-70,176,9,16,-31])
     np.testing.assert_allclose(w.view.model_frames(),expected)
-    assert viewport.MOUNT_REVERSED=='J2 / J3 / J5 / J6'
-    assert viewport.MOUNT_REVERSED in w.mount.toolTip()
     assert 'J2 低于下限 5.00°' in w.hint.text() and 'J3 高于上限 4.00°' in w.hint.text()
-    raw_hint=w.hint.text()
     w.reference()
-    mounted=w.view.grab().toImage()
-    w.mount.click()
-    assert w.hint.text()==raw_hint and w.view.q==q
     np.testing.assert_array_equal(w.view.ref,expected)
-    np.testing.assert_array_equal(w.view.model_frames(),viewport.chain(q))
-    assert w.view.grab().toImage()!=mounted
-    w.mount.click()
-    assert w.view.grab().toImage()==mounted
     w.reference()
     for source in ('主控缓存','冻结'):
         for roll,status in ((-720.01,'越界'),(-720,'临界'),(-31,'未知'),(31,'未知'),(720,'临界'),(720.01,'越界')):
@@ -79,12 +70,8 @@ def check_mount_axes():
             if status=='越界':
                 msg='低于下限 0.01°' if roll<0 else '高于上限 0.01°'
                 assert msg in w.hint.text() and msg in w.states[5][0].toolTip()
-            w.mount.click()
-            assert w.ctrl[5][1].value()==roll and w.states[5][0].text()==status
-            np.testing.assert_allclose(w.view.model_frames(),viewport.chain(q))
-            w.mount.click()
     w.display(main.HOME,'示意姿态')
-    assert w.mount.isHidden() and not w.view.mounted
+    np.testing.assert_array_equal(w.view.model_frames(),viewport.chain(main.HOME))
 
 def check_hover():
     assert w.windowTitle().startswith('rimi') and len(w.windowIcon().availableSizes())>=6
