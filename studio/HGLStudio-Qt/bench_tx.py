@@ -15,11 +15,12 @@ import time
 
 import monitor
 from control_sim import build_wire_command
-from economic import violations
+from economic import LIMITS
 
 BENCH_MAX_SPEED_PCT = 20.0
 WRITE_TIMEOUT = 0.50
 READ_TIMEOUT = 0.85
+BOUNDARY_JITTER_DEG = 1.0
 
 
 def validate_bench_move_j(current_q, target_q, speed_pct):
@@ -32,9 +33,6 @@ def validate_bench_move_j(current_q, target_q, speed_pct):
         raise ValueError('需要六个关节角')
     if not all(isfinite(float(x)) for x in (*current_q, *target_q)) or not isfinite(float(speed_pct)):
         raise ValueError('拒绝：含 NaN 或 Inf 数值')
-    errs = violations(target_q)
-    if errs:
-        raise ValueError('拒绝越界目标：' + ' · '.join(errs))
 
     dq = [abs(float(t) - float(c)) for c, t in zip(current_q, target_q)]
     if max(dq) <= 1e-4:
@@ -42,8 +40,26 @@ def validate_bench_move_j(current_q, target_q, speed_pct):
     if dq[5] > 1e-4 and any(d > 1e-4 for d in dq[:5]):
         raise ValueError('台架安全拦截：禁止 J6（无减速器）与 J1–J5 同时联动，请单独移动 J6')
 
+    send_q = [float(t) for t in target_q]
+    for i, (lo, hi) in enumerate(LIMITS):
+        val = send_q[i]
+        if dq[i] > 1e-4:
+            if val < lo or val > hi:
+                raise ValueError(f'拒绝越界目标：J{i+1} 目标 {val:.2f}° 超出 {lo}°~{hi}°')
+        else:
+            if val < lo:
+                if lo - val <= BOUNDARY_JITTER_DEG:
+                    send_q[i] = float(lo)
+                else:
+                    raise ValueError(f'J{i+1} 当前 {val:.2f}° 低于下限 {lo}°，请先点 J{i+1} + 回到范围内')
+            elif val > hi:
+                if val - hi <= BOUNDARY_JITTER_DEG:
+                    send_q[i] = float(hi)
+                else:
+                    raise ValueError(f'J{i+1} 当前 {val:.2f}° 高于上限 {hi}°，请先点 J{i+1} − 回到范围内')
+
     clamped = max(1.0, min(BENCH_MAX_SPEED_PCT, float(speed_pct)))
-    wire = build_wire_command('MOVEJ', target_q, speed_pct=clamped)
+    wire = build_wire_command('MOVEJ', send_q, speed_pct=clamped)
     return wire, clamped, f'台架单步 MoveJ（限速 {clamped:.0f}%）'
 
 

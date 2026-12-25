@@ -130,7 +130,7 @@ class Studio(QWidget):
   l.addLayout(nums)
   self.msg=label('','result');self.msg.setWordWrap(True);l.addWidget(self.msg)
   w,l=card('deck');right.addWidget(w,1);w.setMinimumWidth(400);l.setSpacing(4);l.setContentsMargins(15,9,15,9)
-  self.jtitle=label('关节仿真','deck');reset=button('L 形示例',self.home,'posePreset')
+  self.jtitle=label('关节仿真','deck');reset=button('L 形示例',self.home,'posePreset');self.homeBtn=reset
   self.rest=button('收纳参考',self.resting,'posePreset')
   self.rest.setToolTip('启动缓存 [0, -75, 180, 0, 0, 0]  ·  仅离线展示')
   reset.setToolTip('L 形 [0, 0, 90, 0, 0, 0]  ·  仅离线展示')
@@ -200,7 +200,7 @@ class Studio(QWidget):
   cl.addWidget(self.execLBtn)
   self.deckStack.addWidget(cPage)
   self.hint=label('','hint');self.hint.setWordWrap(True);l.addWidget(self.hint)
-  w,l=card('glass');right.addWidget(w);l.setSpacing(5);l.setContentsMargins(15,8,15,8);self.tt=label('轨迹仿真','heading')
+  w,l=card('glass');self.trackCard=w;right.addWidget(w);l.setSpacing(5);l.setContentsMargins(15,8,15,8);self.tt=label('轨迹仿真','heading')
   imp=button('导入 CSV',self.importCSV);self.save=button('导出',self.exportCSV)
   l.addLayout(row(self.tt,None,imp,self.save))
   self.play=button('播放',self.start,'primary');self.seek=QSlider(Qt.Horizontal);self.seek.setRange(0,10000);self.seek.valueChanged.connect(self.scrub);self.duration=label('0.0 s','muted')
@@ -237,7 +237,9 @@ class Studio(QWidget):
    jm.setVisible(control);jp.setVisible(control)
    jm.setEnabled(control);jp.setEnabled(control)
   self.deckStack.setEnabled(control)
-  for _,spin in self.ctrl:spin.setReadOnly(not control)
+  for s,spin in self.ctrl:
+   s.setVisible(True);spin.setReadOnly(not control)
+  self.trackCard.setVisible(True)
   self.sampleTime.setVisible(not control);self.sampleCount.setVisible(not control)
   self.modeCtrlBtn.setEnabled(self.worker is None)
   self.connectBtn.setEnabled(not control)
@@ -320,15 +322,29 @@ class Studio(QWidget):
   self.resetEstopBtn.setEnabled(self.sim.estop)
   can_exec=self.sim.enabled and not self.sim.estop
   self.execJBtn.setEnabled(can_exec)
+  self.execJBtn.setVisible(not live)
   self.execLBtn.setEnabled(can_exec and not live)
+  self.subJBtn.setVisible(not live)
+  self.subLBtn.setVisible(not live)
   self.subLBtn.setEnabled(not live)
+  self.homeBtn.setVisible(not live)
+  self.rest.setVisible(not live)
+  self.trackCard.setVisible(not live)
   unlocked=not self.sim.estop
   jog_ok=(can_exec if live else self.editable())
   for s,b in self.ctrl:
-   s.setEnabled(self.editable());b.setEnabled(self.editable())
+   s.setVisible(not live)
+   s.setEnabled(self.editable() and not live)
+   b.setEnabled(self.editable())
+   b.setReadOnly(live or not self.can_control())
   for jm,jp in self.jogBtns:
    jm.setEnabled(jog_ok);jp.setEnabled(jog_ok)
   self.jogStepBox.setEnabled(unlocked)
+  if live:
+   self.jtitle.setText('实机点动 · 同步控制')
+   self.hint.setText('实机已使能 · 点按 − / + 步进，长按连续低速转动，松手即停并回读。' if can_exec else
+                     '急停锁存中 · 请先点击“解急停”。' if self.sim.estop else
+                     '实机待机 · 请先点“使能(实机)”，再用 − / + 点动电机。')
   for sp in self.cartSpins:sp.setEnabled(unlocked and not live)
   self.syncCartBtn.setEnabled(unlocked and not live)
   self.play.setEnabled(unlocked and not live);self.seek.setEnabled(unlocked and not live)
@@ -451,14 +467,18 @@ class Studio(QWidget):
   lo,hi=LIMITS[axis]
   nxt=round(max(lo,min(hi,base[axis]+sign*self.jogStep)),2)
   if abs(nxt-base[axis])<=1e-4:
-   self.msg.setText(f'J{axis+1} 已到达软件限位边界（{lo}° ~ {hi}°）。');return False
+   msg=f'J{axis+1} 已到达软件限位边界（{lo}° ~ {hi}°）。'
+   if self.bench is not None:self.cmdPreview.setText(f'[实机限位] {msg}')
+   self.msg.setText(msg);return False
   target=base.copy();target[axis]=nxt
   if self.bench is not None:
    if not self.sim.enabled:
+    self.cmdPreview.setText('[实机未使能] 请先点击“使能(实机)”再点动电机。')
     self.msg.setText('请先点击“使能(实机)”再点动电机。');return False
    try:
     wire,reply,spd=self.bench.move_j(base,target,self.sim.speed_pct)
    except ValueError as exc:
+    self.cmdPreview.setText(f'[实机拦截] {exc}')
     self.msg.setText(str(exc));return False
    except Exception as exc:
     self.msg.setText(f'实机点动通信异常，已自动断开：{exc}')
@@ -704,7 +724,8 @@ class Studio(QWidget):
    with QSignalBlocker(s),QSignalBlocker(b):
     k=round(x*100);s.setRange(min(k,a*100),max(k,c*100));s.setValue(k)
     b.setRange(min(x,a),max(x,c));b.setValue(x)
-   for ctrl in (s,b):ctrl.setEnabled(self.editable())
+   s.setEnabled(self.editable() and self.bench is None)
+   b.setEnabled(self.editable())
    state.setText(axis_state(i,x) if raw else name)
    note=f'J{i+1}  软件目标范围 {a}° 至 {c}°'
    if raw:
@@ -723,7 +744,7 @@ class Studio(QWidget):
    text=('历史样本，非当前回读。' if source=='历史帧' else '逐轴反馈年龄未知，初值可能来自缺轴。')+text
   self.hint.setText(text or '回读角直映   /   关节范围按主控配置')
   title=source+' · 原始角' if raw else source
-  self.jtitle.setText('操控模式 · 模拟' if self.editable() else title)
+  self.jtitle.setText('实机点动 · 同步控制' if self.bench is not None else ('操控模式 · 模拟' if self.editable() else title))
   self.view.update()
  def reference(self):
   if self.view.ref is None and self.view.frozen:return

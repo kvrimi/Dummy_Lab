@@ -337,7 +337,8 @@ def test_qt_dual_mode():
             def write(self, v):
                 sent.append(v)
                 if v == b'#GETJPOS\n':
-                    self.buf = b'ok 0.00 -75.00 180.00 0.00 0.00 0.00\r\n'
+                    # Include real-world <=1 deg boundary jitter on J2/J3
+                    self.buf = b'ok 0.00 -75.15 180.12 0.00 0.00 0.00\r\n'
                 elif v == b'!START\n':
                     self.buf = b'Started ok\r\n'
                 elif v == b'!DISABLE\n':
@@ -354,12 +355,17 @@ def test_qt_dual_mode():
         with patch.object(monitor, 'identity', return_value='USB\\VID_1209&PID_0D32&MI_00\\MOCK'):
             with patch.object(monitor.serial, 'Serial', FakeBenchDev):
                 assert w.connect_bench(BenchSession(), settle_s=0)
+                a.processEvents()
                 assert w.bench is not None and w.speedSlider.maximum() == int(BENCH_MAX_SPEED_PCT)
                 assert w.speedSlider.value() == 10
-                assert not w.subLBtn.isEnabled() and not w.execLBtn.isEnabled()
+                # Live bench UI is simplified to jog-only controls (no sliders, MoveL, presets, or track card)
+                assert not w.subJBtn.isVisible() and not w.subLBtn.isVisible() and not w.execJBtn.isVisible()
+                assert not w.homeBtn.isVisible() and not w.rest.isVisible() and not w.trackCard.isVisible()
+                for s, b in w.ctrl:
+                    assert not s.isVisible() and b.isReadOnly()
                 assert w.sim_enable()
                 assert b'!START\n' in sent
-                # Click-once and hold-to-repeat real-time synchronized jogging
+                # Click-once and hold-to-repeat real-time synchronized jogging (unblocked by <=1° J2/J3 jitter)
                 w.jogStepBox.setCurrentText('2°')
                 w.jog_press(0, 1)  # immediate +2° step on J1
                 assert w.view.q[0] == 2.0 and w.sim.current_q[0] == 2.0
@@ -369,15 +375,23 @@ def test_qt_dual_mode():
                 assert b'&4.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
                 w.jog_release()
                 assert not w.jogTimer.isActive()
-                # Valid single-axis J1 MoveJ
-                w.ctrl[0][1].setValue(15.0)
-                w.sim_exec_j()
-                assert b'&15.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
+                # Far out-of-range unmoved axis surfaces clear guidance in cmdPreview and recovers via J2 +
+                w.sim.sync_current([4.0, -78.31, 180.0, 0.0, 0.0, 0.0])
+                w.jog_press(0, 1)
+                assert '[实机拦截]' in w.cmdPreview.text() and 'J2' in w.cmdPreview.text()
+                w.jog_press(1, 1)
+                assert w.sim.current_q[1] == -75.0
+                w.jog_release()
                 # Stage-1 E-stop MUST transmit !DISABLE (never !STOP)
                 assert w.sim_estop()
                 assert sent[-1] == b'!DISABLE\n' and b'!STOP\n' not in sent
                 w.disconnect_bench()
+                a.processEvents()
                 assert w.bench is None and w.speedSlider.maximum() == 100
+                assert w.subJBtn.isVisible() and w.subLBtn.isVisible() and w.execJBtn.isVisible()
+                assert w.homeBtn.isVisible() and w.rest.isVisible() and w.trackCard.isVisible()
+                for s, b in w.ctrl:
+                    assert s.isVisible() and not b.isReadOnly()
     finally:
         w.close()
 
