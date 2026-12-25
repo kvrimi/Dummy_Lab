@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,QSignalBlocker
 from PySide6.QtGui import QFontDatabase,QFont,QIcon
-from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QSlider,QDoubleSpinBox,QHBoxLayout,QVBoxLayout,QCheckBox,QFrame,QFileDialog,QMessageBox,QSizePolicy)
+from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QSlider,QDoubleSpinBox,QComboBox,QHBoxLayout,QVBoxLayout,QCheckBox,QFrame,QFileDialog,QMessageBox,QSizePolicy)
 from viewport import View,tip,np,ROOT
 from reference_fk import fk,candidate,observed,q as historic
 from monitor import Monitor,FRAME_AGE
@@ -88,6 +88,8 @@ class Studio(QWidget):
   self.offlinePose=(HOME.copy(),'离线')
   self.simTimer=QTimer(self);self.simTimer.timeout.connect(self.sim_tick)
   self.benchSyncTimer=QTimer(self);self.benchSyncTimer.setSingleShot(True);self.benchSyncTimer.timeout.connect(self.bench_sync_readback)
+  self.jogStep=2.0;self._jogActive=None
+  self.jogTimer=QTimer(self);self.jogTimer.setInterval(180);self.jogTimer.timeout.connect(self._jog_repeat)
   self.check_pending=False;self.sessions=[];self.source="离线";self.worker=None;self.frames=[];self.t=0;self.log=Frames();self.last=0
   self.playTimer=QTimer(self);self.playTimer.timeout.connect(self.tick)
   self.watch=QTimer(self);self.watch.timeout.connect(self.timeout)
@@ -159,16 +161,26 @@ class Studio(QWidget):
   # Sub-pages inside the right deck: 0 = Joint sliders (always self.ctrl), 1 = Cartesian MoveL
   self.deckStack=QStackedWidget();self.deckStack.setObjectName('motionControls');l.addWidget(self.deckStack,1)
   jPage=QWidget();jl=QVBoxLayout(jPage);jl.setContentsMargins(10,5,10,5);jl.setSpacing(2)
-  self.ctrl=[];self.states=[]
+  self.ctrl=[];self.states=[];self.jogBtns=[]
   for i,n in enumerate(['基座','肩部','肘部','前臂','手腕','末端']):
-   s=QSlider(Qt.Horizontal);s.setMinimumWidth(80);s.setSingleStep(10);s.setPageStep(100);s.setRange(*(v*100 for v in LIMITS[i]))
-   b=QDoubleSpinBox();b.setRange(*LIMITS[i]);b.setDecimals(2);b.setButtonSymbols(QDoubleSpinBox.NoButtons);b.setAlignment(Qt.AlignRight);b.setKeyboardTracking(False);b.setFixedWidth(94)
+   s=QSlider(Qt.Horizontal);s.setMinimumWidth(56);s.setSingleStep(10);s.setPageStep(100);s.setRange(*(v*100 for v in LIMITS[i]))
+   b=QDoubleSpinBox();b.setRange(*LIMITS[i]);b.setDecimals(2);b.setButtonSymbols(QDoubleSpinBox.NoButtons);b.setAlignment(Qt.AlignRight);b.setKeyboardTracking(False);b.setFixedWidth(78)
    s.valueChanged.connect(lambda v,i=i:self.edit(i,v/100));b.valueChanged.connect(lambda v,i=i:self.edit(i,v))
+   jm=QPushButton('−');jp=QPushButton('+')
+   for jb,sgn in ((jm,-1),(jp,1)):
+    jb.setFixedWidth(25);jb.setCursor(Qt.PointingHandCursor);jb.setFocusPolicy(Qt.NoFocus)
+    jb.setToolTip('点按步进，长按连续低速移动')
+    jb.pressed.connect(lambda k=i,d=sgn:self.jog_press(k,d))
+    jb.released.connect(self.jog_release)
+   self.jogBtns.append((jm,jp))
    self.ctrl.append((s,b))
    state=label(n,'axis');self.states.append((state,n))
-   jl.addLayout(row(label('J'+str(i+1),'joint'),state,s,b,label('°','muted')),1)
+   jl.addLayout(row(label('J'+str(i+1),'joint'),state,s,jm,b,jp,label('°','muted')),1)
+  self.jogStepBox=QComboBox();self.jogStepBox.addItems(['1°','2°','5°']);self.jogStepBox.setCurrentIndex(1);self.jogStepBox.setFixedWidth(64)
+  self.jogStepBox.currentTextChanged.connect(self._set_jog_step)
+  self.jogStepLbl=label('点动步长','muted')
   self.execJBtn=button('执行 MoveJ（模拟）',self.sim_exec_j,'primary');self.execJBtn.setVisible(False)
-  jl.addWidget(self.execJBtn)
+  jl.addLayout(row(self.jogStepLbl,self.jogStepBox,self.execJBtn))
   self.deckStack.addWidget(jPage)
   cPage=QWidget();cl=QVBoxLayout(cPage);cl.setContentsMargins(10,5,10,5);cl.setSpacing(2)
   self.cartSpins=[]
@@ -198,7 +210,7 @@ class Studio(QWidget):
   self.sampleCount=label('关节帧数','muted')
   self.count=label('','muted');l.addLayout(row(add,clear,demo,self.sampleCount,None,self.count))
   self.addBtn=add
-  self.offlineControls=(reset,self.rest,self.safetyDeck,self.execJBtn,imp,self.play,self.seek,add,clear,demo)
+  self.offlineControls=(reset,self.rest,self.safetyDeck,self.execJBtn,self.jogStepLbl,self.jogStepBox,imp,self.play,self.seek,add,clear,demo)
   note=label('经济款  inverse3_v3   /   版本未回读\n各轴在线、使能未知。断开监视不会停机。','note');note.setWordWrap(True);right.addWidget(note)
   self.lab=Lab();self.points=Points(self);self.diag=Diagnostics(self)
   self.tabs.addWidget(self.points)
@@ -221,6 +233,9 @@ class Studio(QWidget):
    page.setEnabled(control)
   for widget in self.offlineControls:
    widget.setVisible(control);widget.setEnabled(control)
+  for jm,jp in self.jogBtns:
+   jm.setVisible(control);jp.setVisible(control)
+   jm.setEnabled(control);jp.setEnabled(control)
   self.deckStack.setEnabled(control)
   for _,spin in self.ctrl:spin.setReadOnly(not control)
   self.sampleTime.setVisible(not control);self.sampleCount.setVisible(not control)
@@ -242,6 +257,7 @@ class Studio(QWidget):
    return
   self.pause()
   if mode==MODE_READONLY:
+   self.jog_release()
    self.disconnect_bench(silent=True)
    self.stop_sim_anim()
    if self.sim.enabled:self.sim.disable()
@@ -307,8 +323,12 @@ class Studio(QWidget):
   self.execLBtn.setEnabled(can_exec and not live)
   self.subLBtn.setEnabled(not live)
   unlocked=not self.sim.estop
+  jog_ok=(can_exec if live else self.editable())
   for s,b in self.ctrl:
    s.setEnabled(self.editable());b.setEnabled(self.editable())
+  for jm,jp in self.jogBtns:
+   jm.setEnabled(jog_ok);jp.setEnabled(jog_ok)
+  self.jogStepBox.setEnabled(unlocked)
   for sp in self.cartSpins:sp.setEnabled(unlocked and not live)
   self.syncCartBtn.setEnabled(unlocked and not live)
   self.play.setEnabled(unlocked and not live);self.seek.setEnabled(unlocked and not live)
@@ -348,14 +368,14 @@ class Studio(QWidget):
   self.sim.last_command='#GETJPOS\\n'
   with QSignalBlocker(self.speedSlider):
    self.speedSlider.setRange(1,int(BENCH_MAX_SPEED_PCT))
-   v=min(self.speedSlider.value(),int(BENCH_MAX_SPEED_PCT))
-   self.speedSlider.setValue(v)
+   self.speedSlider.setValue(10)
   self.sim.set_speed(self.speedSlider.value());self.speedVal.setText(f'{self.speedSlider.value()}%')
   self.display(q,'实机待机')
   self._refresh_sim_ui()
-  self.msg.setText('已连接 COM4（阶段 1 台架实机模式 · 限速 ≤20% · 急停直发 !DISABLE）。请先点“使能(实机)”，再单步测试 MoveJ。')
+  self.msg.setText('已连接 COM4（阶段 1 台架实机模式 · 默认 10% 低速 · 急停直发 !DISABLE）。点“使能(实机)”后，可直接点按或长按各轴 − / + 同步点动！')
   return True
  def disconnect_bench(self,silent=False):
+  self.jog_release()
   self.benchSyncTimer.stop()
   if self.bench is None:return
   s=self.bench;self.bench=None
@@ -408,7 +428,62 @@ class Studio(QWidget):
   ok,msg=self.sim.enable(self.view.q)
   self.msg.setText(msg);self._refresh_sim_ui()
   return ok
+ def _set_jog_step(self,text):
+  try:self.jogStep=float(text.rstrip('°'))
+  except ValueError:self.jogStep=2.0
+ def jog_press(self,axis,sign):
+  if not self.can_control() or self.sim.estop:return
+  if self.bench is not None and not self.sim.enabled:
+   self.msg.setText('请先点击“使能(实机)”再点动电机。');return
+  self.pause();self.stop_sim_anim();self.benchSyncTimer.stop()
+  if self.jog_once(axis,sign):
+   self._jogActive=(axis,sign)
+   self.jogTimer.start()
+ def _jog_repeat(self):
+  if not self._jogActive or not self.can_control() or self.sim.estop:
+   self.jog_release();return
+  axis,sign=self._jogActive
+  if not self.jog_once(axis,sign):
+   self.jog_release()
+ def jog_once(self,axis,sign):
+  if not self.can_control() or self.sim.estop:return False
+  base=self.sim.current_q.copy() if (self.bench is not None or self.sim.enabled) else self.view.q.copy()
+  lo,hi=LIMITS[axis]
+  nxt=round(max(lo,min(hi,base[axis]+sign*self.jogStep)),2)
+  if abs(nxt-base[axis])<=1e-4:
+   self.msg.setText(f'J{axis+1} 已到达软件限位边界（{lo}° ~ {hi}°）。');return False
+  target=base.copy();target[axis]=nxt
+  if self.bench is not None:
+   if not self.sim.enabled:
+    self.msg.setText('请先点击“使能(实机)”再点动电机。');return False
+   try:
+    wire,reply,spd=self.bench.move_j(base,target,self.sim.speed_pct)
+   except ValueError as exc:
+    self.msg.setText(str(exc));return False
+   except Exception as exc:
+    self.msg.setText(f'实机点动通信异常，已自动断开：{exc}')
+    self.disconnect_bench(silent=True);return False
+   shown=wire.decode('ascii').replace('\n','\\n')
+   self.sim.sync_current(target)
+   self.sim.last_command=f'{shown} · {reply}'
+   self.display(target,'实机操控')
+   self.cmdPreview.setText(f'[实机点动 · {spd:.0f}%] {shown} · {reply}')
+   self.msg.setText(f'实机同步点动 J{axis+1} → {nxt:.2f}°（步长 {self.jogStep:g}°，速度 {spd:.0f}%）')
+   return True
+  self.sim.sync_current(target)
+  plan=plan_move_j(base,target,self.sim.speed_pct)
+  self.sim.last_command=plan.command
+  self.display(target,'操控模拟')
+  self.cmdPreview.setText(f'[离线点动 · 未下发] {plan.command}')
+  self.msg.setText(f'离线同步点动 J{axis+1} → {nxt:.2f}°（步长 {self.jogStep:g}°）')
+  return True
+ def jog_release(self):
+  was_active=self._jogActive is not None or self.jogTimer.isActive()
+  self.jogTimer.stop();self._jogActive=None
+  if was_active and self.bench is not None and self.sim.enabled and not self.sim.estop:
+   self.benchSyncTimer.start(350)
  def sim_disable(self):
+  self.jog_release()
   self.stop_sim_anim();self.benchSyncTimer.stop()
   if self.bench is not None:
    try:
@@ -429,6 +504,7 @@ class Studio(QWidget):
   self.msg.setText(msg);self._refresh_sim_ui()
   return ok
  def sim_estop(self):
+  self.jog_release()
   self.pause();self.stop_sim_anim();self.benchSyncTimer.stop()
   if self.bench is not None:
    try:
@@ -824,7 +900,10 @@ class Studio(QWidget):
   else:self.display(*self.previous)
   self.detailBtn.setEnabled(bool(self.session['packets'] or self.session['checks']))
   self.diag.refresh();self.msg.setText(w.reason+'  /  断开监视不会停止电机');w.deleteLater()
+ def hideEvent(self,e):
+  self.jog_release();super().hideEvent(e)
  def closeEvent(self,e):
+  self.jog_release()
   self.disconnect_bench(silent=True)
   self.stop_sim_anim()
   if self.worker:
