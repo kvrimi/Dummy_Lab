@@ -516,7 +516,6 @@ class Studio(QWidget):
   if self.bench is not None:
    try:
     wire,reply,spd=self.bench.move_j(base,target,self.sim.speed_pct)
-    q_now=self.bench.read_joints()
    except ValueError as exc:
     self.cmdPreview.setText(f'[实机拦截] {exc}')
     self.msg.setText(str(exc));return False
@@ -525,11 +524,9 @@ class Studio(QWidget):
     self.disconnect_bench(silent=True);return False
    shown=wire.decode('ascii').replace('\n','\\n')
    self._benchTarget=(axis,nxt)
-   self.sim.sync_current(q_now)
    self.sim.last_command=f'{shown} · {reply}'
-   self.display(q_now,'实机操控')
-   self.cmdPreview.setText(f'[实机点动 · {spd:.0f}%] 已下发 J{axis+1}→{nxt:.2f}°（当前 {q_now[axis]:.2f}°）· {reply}')
-   self.msg.setText(f'实机点动 J{axis+1}：目标 {nxt:.2f}°，实机当前 {q_now[axis]:.2f}°（步长 {self.jogStep:g}°，速度 {spd:.0f}%）')
+   self.cmdPreview.setText(f'[实机点动 · {spd:.0f}%] 已下发 J{axis+1}→{nxt:.2f}°（当前 {base[axis]:.2f}°）· {reply}')
+   self.msg.setText(f'实机点动 J{axis+1}：目标 {nxt:.2f}°，实机当前 {base[axis]:.2f}°（步长 {self.jogStep:g}°，速度 {spd:.0f}%）')
    self._start_bench_sync(fast=True)
    return True
   self.sim.sync_current(target)

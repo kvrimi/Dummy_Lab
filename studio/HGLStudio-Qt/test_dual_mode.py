@@ -338,7 +338,8 @@ def test_qt_dual_mode():
             def write(self, v):
                 sent.append(v)
                 if v == b'#GETJPOS\n':
-                    self.buf = ('ok ' + ' '.join(f'{x:.2f}' for x in bench_q) + '\r\n').encode()
+                    # Simulate stray async 'ok\r\n' left by prior MoveJ right before real joint frame
+                    self.buf = b'ok\r\nok ' + ' '.join(f'{x:.2f}' for x in bench_q).encode() + b'\r\n'
                 elif v == b'!START\n':
                     self.buf = b'Started ok\r\n'
                 elif v == b'!DISABLE\n':
@@ -346,7 +347,7 @@ def test_qt_dual_mode():
                 elif v.startswith(b'&'):
                     parts = [float(x) for x in v[1:].decode().strip().split(',')]
                     bench_q[:] = parts[:6]
-                    self.buf = b'ok\r\n'
+                    self.buf = b'15\r\nok\r\n'
                 else:
                     self.buf = b'ok\r\n'
                 return len(v)
@@ -373,18 +374,18 @@ def test_qt_dual_mode():
                 import viewport, numpy as np
                 w.display([10.0, -60.0, 170.0, 0.0, 0.0, 0.0], '实机操控')
                 assert np.allclose(w.view.model_frames(), viewport.chain([10.0, -60.0, 170.0, 0.0, 0.0, 0.0], apply_sign=False))
-                # Click-once and hold-to-repeat real-time synchronized jogging (unblocked by <=1° J2/J3 jitter)
+                # Click-once and hold-to-repeat real-time synchronized jogging (unblocked by <=1° J2/J3 jitter & stray async 'ok')
                 w.jogStepBox.setCurrentText('2°')
-                w.jog_press(0, 1)  # immediate +2° step on J1
-                assert w.view.q[0] == 2.0 and w.sim.current_q[0] == 2.0
+                w.jog_press(0, 1)  # immediate +2° step on J1; jogTimer MUST start for hold-to-repeat
+                assert w.jogTimer.isActive() and '[实机拦截]' not in w.cmdPreview.text()
                 assert b'&2.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
-                w._jog_repeat()  # simulated hold repeat -> +2° more
-                assert w.view.q[0] == 4.0 and w.sim.current_q[0] == 4.0
-                assert b'&4.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
+                w._jog_repeat()  # simulated hold repeat -> reads 2.00° and sends +2° more
+                assert w.view.q[0] == 2.0 and b'&4.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
                 w.jog_release()
                 assert not w.jogTimer.isActive()
-                # Continuous readback settles to [实机到位] and drops to 600 ms heartbeat
+                # Continuous readback tracks to 4.00°, settles to [实机到位] and drops to 600 ms heartbeat
                 w.bench_sync_readback()
+                assert w.view.q[0] == 4.0 and w.sim.current_q[0] == 4.0
                 w.bench_sync_readback()
                 assert '[实机到位]' in w.cmdPreview.text() and w.benchSyncTimer.interval() == 600
                 # Far out-of-range unmoved axis surfaces clear guidance in cmdPreview and recovers via J2 +
@@ -392,8 +393,9 @@ def test_qt_dual_mode():
                 w.jog_press(0, 1)
                 assert '[实机拦截]' in w.cmdPreview.text() and 'J2' in w.cmdPreview.text()
                 w.jog_press(1, 1)
-                assert w.sim.current_q[1] == -75.0
                 w.jog_release()
+                w.bench_sync_readback()
+                assert w.sim.current_q[1] == -75.0
                 # Stage-1 E-stop MUST transmit !DISABLE (never !STOP)
                 assert w.sim_estop()
                 assert sent[-1] == b'!DISABLE\n' and b'!STOP\n' not in sent
