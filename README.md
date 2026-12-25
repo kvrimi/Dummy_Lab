@@ -1,16 +1,16 @@
 # Dummy_Lab · Dummy 六轴机械臂
 
-**rimi 2.6** 是面向经济款 `inverse3_v3` 主控的 Windows 桌面上位机。可以只读查看主控回传的姿态，也可以在不连接机械臂的情况下编排点位、预演运动、分析曲线。仓库同时提供 STM32F405 主控源码、构建校验记录和历次实验资料。
+**rimi 2.6** 是面向经济款 `inverse3_v3` 主控的 Windows 桌面上位机。支持只读实时还原姿态、离线点位与轨迹预演，以及经二次确认解锁的**阶段 1 台架受控实机点动**。仓库同时提供顶层固件分级索引（严格区分本机唯一可信烧录 BIN 与逆向推导参考工程）及历次实验记录。
 
-[快速开始](#快速开始) · [模型轴向](#模型轴向) · [离线回归](#离线回归) · [主控固件](#主控固件) · [交接与待办](HANDOFF.md) · [迭代记录](ITERATION_LOG.md)
+[快速开始](#快速开始) · [台架实机点动与装机准备](#台架实机点动与装机准备) · [模型轴向](#模型轴向) · [离线回归](#离线回归) · [主控固件](#主控固件本机固件-vs-资料固件) · [交接与待办](HANDOFF.md) · [迭代记录](ITERATION_LOG.md)
 
 > [!IMPORTANT]
-> 默认进入只读模式，启动时不会自动连接串口。操控模式默认离线模拟；经用户手动二次确认后可解锁**阶段 1 台架受控实机模式**（`!START`、`!DISABLE`、限速 ≤20% 的单步 `MoveJ`，急停直发 `!DISABLE`，自动拦截零位移与 `J6` 混轴；实机 `MoveL` 与多点连跑保持锁定）。软件回执不能替代物理断电开关。
+> 默认进入只读模式，启动时不会自动连接串口。操控模式默认离线模拟；经用户手动二次确认后可解锁**阶段 1 台架受控实机模式**：界面自动精简为纯 `− / +` 实时点动（步长 `1° / 2° / 5°`、默认 `10%` 低速、硬上限 `20%`），长按采用零队列积压微步续发（松手即停）、`150 ms / 600 ms` 持续双速回读追踪，急停直发 `!DISABLE`，自动拦截零位移与 `J6` 混轴；实机 `MoveL`、`!CALIBRATION` 与多点连跑保持锁定。软件回执不能替代物理断电开关。
 
-| 只读模式 · 查看姿态 | 操控模式 · 离线预演 |
+| 只读模式 · 查看姿态 | 操控模式 · 离线预演 / 台架实机点动 |
 | :---: | :---: |
 | [![rimi 2.6 只读界面](studio/HGLStudio-Qt/docs/readonly-2.6.png)](studio/HGLStudio-Qt/docs/readonly-2.6.png) | [![rimi 2.6 离线操控界面](studio/HGLStudio-Qt/docs/control-2.6.png)](studio/HGLStudio-Qt/docs/control-2.6.png) |
-| 查看关节角、末端位姿和曲线，导出采样。未连接、监视中和断开后均锁定编辑。 | 编辑关节角、A–H 点位和轨迹，模拟 MoveJ / MoveL，离线调整 DCE 和速度 PID。禁用串口连接。 |
+| 查看关节角、末端位姿和曲线，导出采样。未连接、监视中和断开后均锁定编辑。 | 离线模拟 MoveJ / MoveL、编排 A–H 点位与调参；解锁 `COM4` 后自动切为纯 `− / +` 实时低速点动与 3D 同步追踪。 |
 
 ## 快速开始
 
@@ -45,9 +45,21 @@ python -m venv .venv
 
 详见[双模式操作说明](studio/HGLStudio-Qt/README.md#双模式操作)和 [MoveJ / MoveL 面板核查](research_timeline/2026-12-22_rimi-2.6操控面板可读性/README.md)。
 
+## 台架实机点动与装机准备
+
+当前已完成**散装台架单轴受控点动验证**，即将进入**整机装配与零位核验**阶段：
+
+- **实机点动操作**：切至 **操控模式** → 点击 **实机已锁** 并完成安全确认打开 `COM4` → 点击 **使能(实机)** → 直接用各轴 **`−` / `+`** 点按步进（`1° / 2° / 5°`）或长按低速连续转动（零队列积压，松手同步停止）。实机速度默认 `10%`（上限 `20%`），右侧自动隐藏滑块、`MoveL`、预设姿态与离线轨迹避免误触。
+- **已完成散装裸电机方向核验（2026-12-25）**：正对电机出轴安装面按 `+` 时，实测 `J1 / J4 / J5 / J6` 顺时针（CW）、`J2 / J3` 逆时针（CCW），与本机 `Core-STM32F4-fw_inverse3_v3.bin` 极性规律一致。注意 `J1–J5` 装上谐波减速器（负传动比）后输出轴转向会与裸电机相反，`J6` 无减速器保持直驱方向。
+- **装机与首次上电检查清单**：
+  1. 装机前断电手盘各谐波减速器及 J4 关节确认顺滑无卡顿（空载 J4 轻微电流啸叫/微震通常源于无阻尼闭环自激，装上减速器后复查温升与静音度）。
+  2. 装机后先不使能，用 **只读模式** 确认 6 轴回读角与机械姿态一致。
+  3. 确认驱动零位与机械限位无干涉后，再用 **操控模式（5%–10% 低速、1° 步长）** 单轴逐一微幅点动验证弯折方向，确认无撞机风险前严禁自动跑多点或整机回零。
+
 ## 模型轴向
 
-只读监视与断开冻结画面已在 [viewport.py](studio/HGLStudio-Qt/viewport.py) 底层代码中直接内置方向映射 `AXIS_SIGN = (1, -1, -1, 1, -1, -1)`（移除了界面上的“装配轴向”勾选框与提示字）：`J2 / J3 / J5 / J6` 相对启动姿态反向绘制，`J1 / J4` 保持原方向。
+- **只读监视与断开冻结画面**：已在 [viewport.py](studio/HGLStudio-Qt/viewport.py) 底层代码中内置 `AXIS_SIGN = (1, -1, -1, 1, -1, -1)`（移除了界面上的“装配轴向”勾选框与提示字）：`J2 / J3 / J5 / J6` 相对启动姿态反向绘制，`J1 / J4` 保持原方向。
+- **实机点动操控与离线模拟**：均采用标准物理关节角直接绘制（不套用 `AXIS_SIGN` 翻转），保证 `J2` 从 `-75°` 往上抬、`J3` 从 `180°` 往下展开与 3D 视图正向一致，不会反向穿模。
 
 | 取消反向前 · 主控原模型 | 当前底层代码 · 实机对应方向 |
 | :---: | :---: |
@@ -134,7 +146,7 @@ Get-FileHash .\build\Core-STM32F4-fw.bin -Algorithm SHA256
 | 想了解的内容 | 入口 |
 | --- | --- |
 | 桌面界面、三维关节层级、渲染 | [main.py](studio/HGLStudio-Qt/main.py) · [viewport.py](studio/HGLStudio-Qt/viewport.py) · [raster.cpp](studio/HGLStudio-Qt/raster.cpp) |
-| 只读通信、采样诊断、离线规划 | [monitor.py](studio/HGLStudio-Qt/monitor.py) · [telemetry.py](studio/HGLStudio-Qt/telemetry.py) · [control_sim.py](studio/HGLStudio-Qt/control_sim.py) |
+| 通信控制、采样诊断、离线规划 | [monitor.py](studio/HGLStudio-Qt/monitor.py) · [bench_tx.py](studio/HGLStudio-Qt/bench_tx.py) · [telemetry.py](studio/HGLStudio-Qt/telemetry.py) · [control_sim.py](studio/HGLStudio-Qt/control_sim.py) |
 | 历史实验和审计 | [研发时间线](research_timeline/) · [COM4 采样](research_timeline/2026-12-17_COM4实机调试/) · [J1 台架研究](research_timeline/2026-12-17_J1单轴测试与恢复/) · [2.4 审计与 2.5 验证](research_timeline/2026-12-22_Rimi-2.4审计与2.5验证/) |
 | 主控反馈与限位 | [J6 转向和 EXE 验证](research_timeline/2026-12-23_J6只读转向与EXE入口/README.md) · [主控角小数与零位分析](research_timeline/2026-12-23_主控角小数与零位分析/README.md) · [历史越界复核](research_timeline/2026-12-23_J6显示与关节越界复核/README.md) |
 | 主线变更 | [PR #1 · 只读限制](https://github.com/kvrimi/Dummy_Lab/pull/1) · [PR #2 · 装配轴向](https://github.com/kvrimi/Dummy_Lab/pull/2) · [PR #3 · 上手指南](https://github.com/kvrimi/Dummy_Lab/pull/3) · [PR #4 · J6 显示与固件离线验证](https://github.com/kvrimi/Dummy_Lab/pull/4) |
