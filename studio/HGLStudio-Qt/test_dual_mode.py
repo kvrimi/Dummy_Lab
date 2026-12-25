@@ -370,10 +370,10 @@ def test_qt_dual_mode():
                     assert not s.isVisible() and b.isReadOnly()
                 assert w.sim_enable()
                 assert b'!START\n' in sent
-                # Live bench 3D model uses physical joint angles directly (no J2/J3 backward inversion)
+                # Live bench 3D model uses unified assembled AXIS_SIGN=(1,1,-1,1,-1,-1) matching real hardware
                 import viewport, numpy as np
                 w.display([10.0, -60.0, 170.0, 0.0, 0.0, 0.0], '实机操控')
-                assert np.allclose(w.view.model_frames(), viewport.chain([10.0, -60.0, 170.0, 0.0, 0.0, 0.0], apply_sign=False))
+                assert np.allclose(w.view.model_frames(), viewport.chain([10.0, -60.0, 170.0, 0.0, 0.0, 0.0], apply_sign=True))
                 # Click-once and zero-backlog hold-to-repeat jogging (instant stop on release)
                 w.jogStepBox.setCurrentText('2°')
                 w.jog_press(0, 1)  # immediate +2° step on J1; jogTimer MUST start for hold-to-repeat
@@ -395,6 +395,18 @@ def test_qt_dual_mode():
                 assert w.view.q[0] == 2.70 and w.sim.current_q[0] == 2.70
                 w.bench_sync_readback()
                 assert '[实机到位]' in w.cmdPreview.text() and w.benchSyncTimer.interval() == 600
+                # Inverted assembled axes (J3/J5/J6) flip jog command sign to match physical + 3D direction
+                bench_q[:] = [2.70, -75.0, 120.0, 0.0, 0.0, 0.0]
+                w.jog_press(4, 1); w.jog_release()  # J5 + -> controller -2.00° (real & 3D both +2°)
+                assert b'&2.70,-75.00,120.00,0.00,-2.00,0.00,10\n' in sent
+                w.jog_press(5, 1); w.jog_release()  # J6 + -> controller -2.00° (real & 3D both +2°)
+                assert b'&2.70,-75.00,120.00,0.00,-2.00,-2.00,10\n' in sent
+                w.jog_press(2, -1); w.jog_release()  # J3 - -> controller +2.00° (122.00°, real & 3D both unfold)
+                assert b'&2.70,-75.00,122.00,0.00,-2.00,-2.00,10\n' in sent
+                # When J3 is already at firmware upper limit 180°, J3 - surfaces clear firmware-polarity note
+                bench_q[:] = [2.70, -75.0, 180.0, 0.0, 0.0, 0.0]
+                w.jog_press(2, -1); w.jog_release()
+                assert '固件上限 180°' in w.cmdPreview.text()
                 # Far out-of-range unmoved axis surfaces clear guidance in cmdPreview and recovers via J2 +
                 bench_q[:] = [4.0, -78.31, 180.0, 0.0, 0.0, 0.0]
                 w.jog_press(0, 1)
