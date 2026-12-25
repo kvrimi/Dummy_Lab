@@ -39,7 +39,7 @@
 
 ## 3. 当前待办与交接指令
 
-- [x] **主线代码与历史记录归档**：已将 `HGLStudio-Qt` 迁入 `studio/HGLStudio-Qt/`（排除 `build/`、`dist/`、`__pycache__/`、`*.log`），并将 2026-09-20 至 2026-12-22 的研究/调试/审计记录按时间顺序整理至 `research_timeline/`。
+- [x] **主线代码与历史记录归档**：已将 `HGLStudio-Qt` 迁入 `studio/HGLStudio-Qt/`（排除 `build/`、`dist/`、`__pycache__/`、`*.log`），并将 2026-12-17 至 2026-12-22 的研究/调试/审计记录按时间顺序整理至 `research_timeline/`。
 - [x] **双模式上位机架构（离线安全模拟，已合并 `main`）**：已在 `studio/HGLStudio-Qt/` 实现 `rimi 2.6`「只读模式 / 操控模式」双模式切换、安全控制栏（使能/失能/急停/解急停）、`MoveJ` / `MoveL`（DLS 逆解）模拟执行、指令预览、A–H 点位模拟执行与一键启动脚本 `run.cmd`；实机 TX 保持硬锁，6 项离线回归测试全绿。
 - [x] **开发环境独立与文档同步**：`373bb58` 建立上位机目录独立 `.venv`；后续 `5a8925f` 已移除 `run.cmd`、`build.cmd`，统一由 `build.py` 构建，日常仅启动 `studio\HGLStudio-Qt\dist\2.6\rimi\rimi.exe`（生成文件不入库）。
 - [x] **界面可读性**：`d2e7834` 为 MoveJ / MoveL 设置独立浅色背景，解决小窗口裁切。双模式测试增加文字对比度与控件尺寸检查。详见[前后截图和验证结果](research_timeline/2026-12-22_rimi-2.6操控面板可读性/README.md)。

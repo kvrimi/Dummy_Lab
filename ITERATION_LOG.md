@@ -5,11 +5,10 @@
 
 ---
 
-## 一、历史演进总览（2026-09-20 ~ 2026-12-22）
+## 一、历史演进总览（2026-12-17 ~ 2026-12-22）
 
 | 日期 | 阶段 / 项目 | 核心动作与结论 | 关键产物位置（相对 `../GPT Dummy data`） | 状态 |
 |---|---|---|---|---|
-| **2026-09-20 ~ 09-23** | 学习计划与指南梳理 | 制定实操学习计划，截取使用指南关键页 | `Dummy机械臂实操学习计划.md`、`dummy-guide-review.png`、`guide308-p15/19/20.png` | 归档 |
 | **2026-12-17 20:20~20:55** | COM4 首次实机调试 | 建立 `dummy_serial_mcp.ps1` + `check_pose.py`；测得 `COM4`（115200 8N1）；完成六轴逐台断电转轴与单接 J1 测试，发现 J2 静止显示 `-75°` 与 V2 源码 `-73°` 不符 | `Dummy_COM4调试记录.md`、`COM4_20261217_*.csv`、`compare_encoders.py` | 实验数据 |
 | **2026-12-17 21:00~21:32** | J1 单轴离线测试与恢复研究 | J1 离线台架测试与恢复逻辑分析 | `J1_Bench/`、`J1_Recovery/` | 专项研究 |
 | **2026-12-18** | 小宅上位机与主控 BIN 静态分析 | 反编译 `DummyTOOL20260102.exe`；分析 `Core-STM32F4-fw_RTX_30v2.bin` 与 `inverse3_v3.bin`；推导标准 DH 参数（134, 35, 146, 117, 52, 62.5 mm）并离线正运动学交叉验证（103 组通过） | `Xiaozhai_analysis/README.md`、`fk_offline.cpp`、`test_fk.py`、`小宅电机资料/` | 重要基准 |
@@ -28,7 +27,7 @@
 | 日期 | 负责 Agent | 分支 / 版本 | 迭代目标与核心结论 | 关联目录 / Commit |
 |---|---|---|---|---|
 | 2026-12-22 | Antigravity | `main` | 初始化双 Agent 协同仓库，梳理历史时间线并建立 `HANDOFF.md` | 初始提交 |
-| 2026-12-22 | Antigravity | `main` | 迁入 `HGLStudio-Qt` 至 `studio/`，并将 2026-09-20 ~ 12-22 历史研究与审计验证记录按时间顺序归档至 `research_timeline/` | `studio/HGLStudio-Qt/`、`research_timeline/` |
+| 2026-12-22 | Antigravity | `main` | 迁入 `HGLStudio-Qt` 至 `studio/`，并将 2026-12-17 ~ 12-22 历史研究与审计验证记录按时间顺序归档至 `research_timeline/` | `studio/HGLStudio-Qt/`、`research_timeline/` |
 | 2026-12-22 | Antigravity | `main` | 清理本地冗余构建产物；将 `legacy-hglstudio-qt` 转为归档标签 `archive/hglstudio-qt-legacy` 并移除旧分支；重写展示级 `README.md`（含上位机截图、固件重建说明、基准参数与快速开始） | `README.md`、`archive/hglstudio-qt-legacy` |
 | 2026-12-22 | Antigravity | `main` | 新增 `AGENTS.md` 与 `.github/copilot-instructions.md`，让 Codex / Copilot 等 Agent 自动加载项目规范与安全红线 | `AGENTS.md`、`.github/copilot-instructions.md` |
 | 2026-12-22 | Antigravity | `feat/dual-mode` → `main` | 上位机升级为「只读模式 / 操控模式（离线模拟）」双模式架构（`rimi 2.6`）：新增 `control_sim.py` 安全模拟器（含 DLS 逆解、电机侧减速比规划修复 P0 25 倍速/NaN 风险、使能目标对齐、急停锁存与实机 TX 硬锁）；主界面增加双模式切换、安全控制栏、MoveJ/MoveL 操控子页、指令预览、A–H 点位模拟执行与一键启动脚本 `run.cmd`；6 项离线回归测试全部通过并已合入 `main` | `studio/HGLStudio-Qt/control_sim.py`、`main.py`、`style.qss`、`workspace_pages.py`、`test_dual_mode.py`、`run.cmd` |

@@ -25,3 +25,10 @@ dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Secrets & credentials
+.env
+.env.*
+*.pem
+*.key
+credentials.json
