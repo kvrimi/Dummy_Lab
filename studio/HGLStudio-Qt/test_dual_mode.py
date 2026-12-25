@@ -383,6 +383,10 @@ def test_qt_dual_mode():
                 assert b'&4.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
                 w.jog_release()
                 assert not w.jogTimer.isActive()
+                # Continuous readback settles to [实机到位] and drops to 600 ms heartbeat
+                w.bench_sync_readback()
+                w.bench_sync_readback()
+                assert '[实机到位]' in w.cmdPreview.text() and w.benchSyncTimer.interval() == 600
                 # Far out-of-range unmoved axis surfaces clear guidance in cmdPreview and recovers via J2 +
                 bench_q[:] = [4.0, -78.31, 180.0, 0.0, 0.0, 0.0]
                 w.jog_press(0, 1)

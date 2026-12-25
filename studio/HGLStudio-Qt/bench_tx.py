@@ -116,9 +116,13 @@ class BenchSession:
         if not self.connected or self._dev is None:
             raise RuntimeError('实机未连接')
         dev = self._dev
-        pending = getattr(dev, 'in_waiting', 0)
-        if pending:
-            dev.read(min(256, pending))
+        reset_in = getattr(dev, 'reset_input_buffer', None)
+        if callable(reset_in):
+            reset_in()
+        else:
+            pending = getattr(dev, 'in_waiting', 0)
+            if pending:
+                dev.read(min(256, pending))
         if dev.write(wire_bytes) != len(wire_bytes):
             raise ValueError('串口写入不完整')
         end = time.monotonic() + read_timeout
