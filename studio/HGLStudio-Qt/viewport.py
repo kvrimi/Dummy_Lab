@@ -48,7 +48,7 @@ class View(QWidget):
   self.source='离线';self.q=[0,0,90,0,0,0];self.ref=None;self.shell=True;self.guides=False;self.labels=True;self.grid=True
   self.drag=None;self._layers={};self.reset()
  def model_frames(self):
-  return chain(self.q,apply_sign=self.source in ('主控缓存','冻结'))
+  return chain(self.q,apply_sign=self.source in ('主控缓存','冻结','实机待机','实机操控'))
  def hideEvent(self,event):
   self._layers.clear()
   self.drag=None

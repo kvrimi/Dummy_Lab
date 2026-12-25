@@ -17,6 +17,7 @@ from control_sim import (
     plan_move_j,
     solve_ik_dls,
 )
+from bench_tx import BenchSession, BENCH_MAX_SPEED_PCT, validate_bench_move_j
 from economic import HOME, INIT, RATIO
 from reference_fk import fk, candidate
 
@@ -112,6 +113,22 @@ def test_safety_interlocks():
     sim.reset_estop()
     assert not sim.estop and not sim.enabled
     assert not sim.prepare_move_j(mid, HOME).ok
+
+    # Stage-1 bench MoveJ safety validator: blocks 0-displacement, blocks J6 mixed move, clamps speed <= 20%
+    try:
+        validate_bench_move_j(HOME, HOME, 15)
+        raise AssertionError('expected zero-displacement block')
+    except ValueError as exc:
+        assert '零位移' in str(exc)
+    try:
+        validate_bench_move_j(HOME, [10, 0, 90, 0, 0, 15], 15)
+        raise AssertionError('expected J6 mixed-axis block')
+    except ValueError as exc:
+        assert 'J6' in str(exc)
+    wire_j1, spd_j1, _ = validate_bench_move_j(HOME, [10, 0, 90, 0, 0, 0], 80)
+    assert spd_j1 == BENCH_MAX_SPEED_PCT and wire_j1 == b'&10.00,0.00,90.00,0.00,0.00,0.00,20\n'
+    wire_j6, spd_j6, _ = validate_bench_move_j(HOME, [0, 0, 90, 0, 0, 30], 12)
+    assert spd_j6 == 12.0 and wire_j6 == b'&0.00,0.00,90.00,0.00,0.00,30.00,12\n'
 
 
 def check_panel_readability(stack):
@@ -304,6 +321,52 @@ def test_qt_dual_mode():
                 a.processEvents()
                 assert w.worker is None and w.view.frozen
                 check_readonly(w)
+
+        # Stage-1 controlled bench mock-serial end-to-end verification
+        w.set_mode(MODE_CONTROL)
+        a.processEvents()
+        sent = []
+        class FakeBenchDev:
+            in_waiting = 0
+            def __init__(self, **kw):
+                assert kw['port'] is None and kw['baudrate'] == 115200
+                self.buf = b''
+                self.closed = False
+            def open(self):
+                assert self.port == 'COM4' and not self.dtr and not self.rts
+            def write(self, v):
+                sent.append(v)
+                if v == b'#GETJPOS\n':
+                    self.buf = b'ok 0.00 -75.00 180.00 0.00 0.00 0.00\r\n'
+                elif v == b'!START\n':
+                    self.buf = b'Started ok\r\n'
+                elif v == b'!DISABLE\n':
+                    self.buf = b'Disabled ok\r\n'
+                else:
+                    self.buf = b'ok\r\n'
+                return len(v)
+            def read(self, n):
+                d, self.buf = self.buf[:n], self.buf[n:]
+                return d
+            def close(self):
+                self.closed = True
+
+        with patch.object(monitor, 'identity', return_value='USB\\VID_1209&PID_0D32&MI_00\\MOCK'):
+            with patch.object(monitor.serial, 'Serial', FakeBenchDev):
+                assert w.connect_bench(BenchSession(), settle_s=0)
+                assert w.bench is not None and w.speedSlider.maximum() == int(BENCH_MAX_SPEED_PCT)
+                assert not w.subLBtn.isEnabled() and not w.execLBtn.isEnabled()
+                assert w.sim_enable()
+                assert b'!START\n' in sent
+                # Valid single-axis J1 MoveJ
+                w.ctrl[0][1].setValue(15.0)
+                w.sim_exec_j()
+                assert b'&15.00,-75.00,180.00,0.00,0.00,0.00,20\n' in sent
+                # Stage-1 E-stop MUST transmit !DISABLE (never !STOP)
+                assert w.sim_estop()
+                assert sent[-1] == b'!DISABLE\n' and b'!STOP\n' not in sent
+                w.disconnect_bench()
+                assert w.bench is None and w.speedSlider.maximum() == 100
     finally:
         w.close()
 

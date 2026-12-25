@@ -22,6 +22,7 @@ from controller_pose import controller_fk
 from pose_check import PoseCheck,diff
 from control_sim import (MODE_READONLY,MODE_CONTROL,ControlSimulator,plan_move_j,
                          format_command,SIM_DEFAULT_SPEED_PCT)
+from bench_tx import BenchSession,BENCH_MAX_SPEED_PCT,validate_bench_move_j
 def validate():
  rng=np.random.default_rng(77);err=0
  lo,hi=zip(*LIMITS)
@@ -83,9 +84,10 @@ class Studio(QWidget):
   super().__init__();self.setWindowTitle('rimi   /   六轴姿态工作台   ·   2.6')
   self.setWindowIcon(QIcon(str(ROOT/'arm.ico')))
   self.resize(1360,850);self.setMinimumSize(1060,700)
-  self.mode=MODE_READONLY;self.sim=ControlSimulator(HOME);self.simAnim=None
+  self.mode=MODE_READONLY;self.sim=ControlSimulator(HOME);self.simAnim=None;self.bench=None
   self.offlinePose=(HOME.copy(),'离线')
   self.simTimer=QTimer(self);self.simTimer.timeout.connect(self.sim_tick)
+  self.benchSyncTimer=QTimer(self);self.benchSyncTimer.setSingleShot(True);self.benchSyncTimer.timeout.connect(self.bench_sync_readback)
   self.check_pending=False;self.sessions=[];self.source="离线";self.worker=None;self.frames=[];self.t=0;self.log=Frames();self.last=0
   self.playTimer=QTimer(self);self.playTimer.timeout.connect(self.tick)
   self.watch=QTimer(self);self.watch.timeout.connect(self.timeout)
@@ -138,9 +140,10 @@ class Studio(QWidget):
   self.disableBtn=button('失能',self.sim_disable,'disableBtn')
   self.estopBtn=button('急停',self.sim_estop,'estopBtn')
   self.resetEstopBtn=button('解急停',self.sim_reset_estop,'resetEstopBtn')
-  self.lockBadge=label('实机 TX 已锁','lockBadge')
-  self.lockBadge.setToolTip('实机下发硬锁：板载固件 P0 项未完成核验，且 J2/J3/J5/J6 极性与实物减速器相反、J6 减速比待核实。\n未烧录修正版固件前严禁解锁实机运动、回零或校准。')
-  sl.addLayout(row(self.lockBadge,None,self.enableBtn,self.disableBtn,self.estopBtn,self.resetEstopBtn))
+  self.hwBtn=button('实机已锁',self.toggle_bench_hw,'hwLockBtn')
+  self.hwBtn.setToolTip('点击解锁阶段 1 台架受控实机操控（COM4，限速 ≤20%，急停直发 !DISABLE，仅开放单步 MoveJ）。')
+  self.lockBadge=self.hwBtn
+  sl.addLayout(row(self.hwBtn,None,self.enableBtn,self.disableBtn,self.estopBtn,self.resetEstopBtn))
   self.speedSlider=QSlider(Qt.Horizontal);self.speedSlider.setRange(1,100);self.speedSlider.setValue(int(SIM_DEFAULT_SPEED_PCT));self.speedSlider.setFixedWidth(95)
   self.speedVal=label(f'{int(SIM_DEFAULT_SPEED_PCT)}%','muted')
   self.speedSlider.valueChanged.connect(self.sim_speed_changed)
@@ -239,9 +242,10 @@ class Studio(QWidget):
    return
   self.pause()
   if mode==MODE_READONLY:
+   self.disconnect_bench(silent=True)
    self.stop_sim_anim()
    if self.sim.enabled:self.sim.disable()
-   if self.editable():self.offlinePose=(self.view.q.copy(),self.source)
+   if self.editable() and self.source not in ('实机待机','实机操控'):self.offlinePose=(self.view.q.copy(),self.source)
   else:
    # Never seed offline controls from a live, frozen or historical reading.
    self.readPose=(self.view.q.copy(),self.source,self.detailBtn.isEnabled())
@@ -272,58 +276,184 @@ class Studio(QWidget):
   if idx==1:self.sync_cart_from_view()
  def _refresh_sim_ui(self):
   if self.mode!=MODE_CONTROL:return
+  live=self.bench is not None
+  if live:
+   self.hwBtn.setText('断开实机')
+   self.hwBtn.setObjectName('hwLiveBtn')
+   self.enableBtn.setText('使能(实机)')
+   self.execJBtn.setText('执行 MoveJ（实机）')
+   self.execLBtn.setText('MoveL（阶段1已锁）')
+  else:
+   self.hwBtn.setText('实机已锁')
+   self.hwBtn.setObjectName('hwLockBtn')
+   self.enableBtn.setText('使能(模拟)')
+   self.execJBtn.setText('执行 MoveJ（模拟）')
+   self.execLBtn.setText('逆解并执行 MoveL（模拟）')
+  self.hwBtn.style().unpolish(self.hwBtn);self.hwBtn.style().polish(self.hwBtn)
   if self.sim.estop:
-   self.status.setText('●  急停锁存')
+   self.status.setText('●  急停锁存' + (' · 实机失能' if live else ''))
    self.status.setStyleSheet('color:#ff8a80;font-weight:bold;')
   elif self.sim.enabled:
-   self.status.setText('●  模拟使能')
+   self.status.setText('●  实机已使能' if live else '●  模拟使能')
    self.status.setStyleSheet('color:#a6f4c5;font-weight:bold;')
   else:
-   self.status.setText('●  操控失能')
+   self.status.setText('●  实机待机' if live else '●  操控失能')
    self.status.setStyleSheet('color:#f9dbaf;font-weight:bold;')
   self.enableBtn.setEnabled(not self.sim.estop and not self.sim.enabled)
-  self.disableBtn.setEnabled(self.sim.enabled)
+  self.disableBtn.setEnabled(self.sim.enabled or live)
   self.resetEstopBtn.setEnabled(self.sim.estop)
   can_exec=self.sim.enabled and not self.sim.estop
   self.execJBtn.setEnabled(can_exec)
-  self.execLBtn.setEnabled(can_exec)
+  self.execLBtn.setEnabled(can_exec and not live)
+  self.subLBtn.setEnabled(not live)
   unlocked=not self.sim.estop
   for s,b in self.ctrl:
    s.setEnabled(self.editable());b.setEnabled(self.editable())
-  for sp in self.cartSpins:sp.setEnabled(unlocked)
-  self.syncCartBtn.setEnabled(unlocked)
-  self.play.setEnabled(unlocked);self.seek.setEnabled(unlocked)
-  self.points.copyBtn.setEnabled(self.editable())
-  self.points.simRunBtn.setEnabled(can_exec)
-  self.points.runBtn.setEnabled(unlocked)
-  self.points.openBtn.setEnabled(unlocked)
+  for sp in self.cartSpins:sp.setEnabled(unlocked and not live)
+  self.syncCartBtn.setEnabled(unlocked and not live)
+  self.play.setEnabled(unlocked and not live);self.seek.setEnabled(unlocked and not live)
+  self.points.copyBtn.setEnabled(self.editable() and not live)
+  self.points.simRunBtn.setEnabled(can_exec and not live)
+  self.points.runBtn.setEnabled(unlocked and not live)
+  self.points.openBtn.setEnabled(unlocked and not live)
+  prefix='[实机 COM4]' if live else '[离线模拟 · 未下发]'
   preview=self.sim.last_command or '待机'
-  self.cmdPreview.setText(f'[离线模拟 · 未下发] {preview}')
+  self.cmdPreview.setText(f'{prefix} {preview}')
+ def toggle_bench_hw(self):
+  if not self.can_control():return
+  if self.bench is not None:
+   self.disconnect_bench();return
+  if QMessageBox.question(
+   self,'解锁阶段 1 台架实机操控（COM4）',
+   '将打开 COM4（115200 8N1）进入阶段 1 受控实机模式：\n'
+   '1. 仅开放 !START 使能、!DISABLE 失能/急停、限速 ≤20% 的单步 MoveJ；\n'
+   '2. 自动拦截零位移及 J6 与 J1–J5 混轴联动，MoveL 与点位连跑保持锁定；\n'
+   '3. 原厂固件首次使能时会向驱动板零点转动，请确认电机外壳已固定、无机械干涉且手边可随时切断电机电源。\n\n'
+   '确认连接并解锁实机操控吗？',
+   QMessageBox.Yes|QMessageBox.No,QMessageBox.No
+  )!=QMessageBox.Yes:return
+  self.connect_bench(BenchSession())
+ def connect_bench(self,session,settle_s=0.65):
+  if not self.can_control() or self.worker or self.bench is not None:return False
+  self.pause();self.stop_sim_anim()
+  try:
+   q=session.open(settle_s=settle_s)
+  except Exception as exc:
+   self.msg.setText(f'实机连接失败：{exc}')
+   return False
+  self.bench=session
+  self.set_ctrl_submode(0)
+  self.sim.estop=False;self.sim.enabled=False
+  self.sim.sync_current(q)
+  self.sim.last_command='#GETJPOS\\n'
+  with QSignalBlocker(self.speedSlider):
+   self.speedSlider.setRange(1,int(BENCH_MAX_SPEED_PCT))
+   v=min(self.speedSlider.value(),int(BENCH_MAX_SPEED_PCT))
+   self.speedSlider.setValue(v)
+  self.sim.set_speed(self.speedSlider.value());self.speedVal.setText(f'{self.speedSlider.value()}%')
+  self.display(q,'实机待机')
+  self._refresh_sim_ui()
+  self.msg.setText('已连接 COM4（阶段 1 台架实机模式 · 限速 ≤20% · 急停直发 !DISABLE）。请先点“使能(实机)”，再单步测试 MoveJ。')
+  return True
+ def disconnect_bench(self,silent=False):
+  self.benchSyncTimer.stop()
+  if self.bench is None:return
+  s=self.bench;self.bench=None
+  try:s.close()
+  except Exception:pass
+  self.sim.enabled=False;self.sim.estop=False
+  with QSignalBlocker(self.speedSlider):
+   self.speedSlider.setRange(1,100)
+   self.speedSlider.setValue(int(SIM_DEFAULT_SPEED_PCT))
+  self.sim.set_speed(SIM_DEFAULT_SPEED_PCT);self.speedVal.setText(f'{int(SIM_DEFAULT_SPEED_PCT)}%')
+  if self.mode==MODE_CONTROL:
+   self.display(*self.offlinePose)
+   self.sim.sync_current(self.view.q)
+   self._refresh_sim_ui()
+   if not silent:self.msg.setText('已断开实机并发送失能，恢复离线模拟模式。')
+ def bench_sync_readback(self):
+  if self.bench is None:return
+  try:
+   q=self.bench.read_joints()
+  except Exception as exc:
+   self.msg.setText(f'实机回读失败，已自动断开：{exc}')
+   self.disconnect_bench(silent=True)
+   return
+  self.sim.sync_current(q)
+  if self.mode==MODE_CONTROL:
+   self.display(q,'实机操控' if self.sim.enabled else '实机待机')
  def sim_speed_changed(self,v):
   if not self.can_control():return
   self.sim.set_speed(v);self.speedVal.setText(f'{v}%')
   if self.sim.enabled and not self.sim.estop and self.view.q!=self.sim.current_q:
    plan=plan_move_j(self.sim.current_q,self.view.q,self.sim.speed_pct)
-   self.cmdPreview.setText(f'[离线模拟 · 预览] {plan.command or plan.reason}')
+   self.cmdPreview.setText(f'[预览] {plan.command or plan.reason}')
  def sim_enable(self):
   if not self.can_control():return False
+  if self.bench is not None:
+   if self.sim.estop:
+    self.msg.setText('急停锁存中，请先点击“解急停”。');return False
+   try:
+    reply=self.bench.enable()
+    q=self.bench.read_joints()
+   except Exception as exc:
+    self.msg.setText(f'实机使能失败，已断开：{exc}')
+    self.disconnect_bench(silent=True);return False
+   self.sim.enabled=True;self.sim.sync_current(q)
+   self.sim.last_command=f'!START\\n · {reply}'
+   self.display(q,'实机操控');self._refresh_sim_ui()
+   self.msg.setText(f'实机已使能（!START → {reply}）。如需立刻松轴请点“急停”或“失能”。')
+   self.benchSyncTimer.start(500)
+   return True
   ok,msg=self.sim.enable(self.view.q)
   self.msg.setText(msg);self._refresh_sim_ui()
   return ok
  def sim_disable(self):
-  self.stop_sim_anim()
+  self.stop_sim_anim();self.benchSyncTimer.stop()
+  if self.bench is not None:
+   try:
+    reply=self.bench.disable()
+    self.sim.enabled=False
+    self.sim.last_command=f'!DISABLE\\n · {reply}'
+    try:
+     q=self.bench.read_joints();self.sim.sync_current(q);self.display(q,'实机待机')
+    except Exception:pass
+    self._refresh_sim_ui()
+    self.msg.setText(f'实机已失能（!DISABLE → {reply}）。')
+    return True
+   except Exception as exc:
+    self.msg.setText(f'实机失能通信异常，请立刻切断电机电源！({exc})')
+    self.disconnect_bench(silent=True);return False
   self.sim.sync_current(self.view.q)
   ok,msg=self.sim.disable()
   self.msg.setText(msg);self._refresh_sim_ui()
   return ok
  def sim_estop(self):
-  self.pause();self.stop_sim_anim()
+  self.pause();self.stop_sim_anim();self.benchSyncTimer.stop()
+  if self.bench is not None:
+   try:
+    reply=self.bench.emergency_stop()
+    self.sim.estop=True;self.sim.enabled=False
+    self.sim.last_command=f'!DISABLE\\n · {reply}'
+    self._refresh_sim_ui()
+    self.msg.setText(f'实机急停已发送 !DISABLE（回执：{reply}）。软件回执不能替代物理断电！')
+    return True
+   except Exception as exc:
+    self.sim.estop=True;self.sim.enabled=False
+    self._refresh_sim_ui()
+    self.msg.setText(f'实机急停发送失败，请立刻手动切断电机电源！({exc})')
+    return False
   ok,msg=self.sim.emergency_stop(self.view.q)
   self.msg.setText(msg);self._refresh_sim_ui()
   return ok
  def sim_reset_estop(self):
   ok,msg=self.sim.reset_estop()
-  self.sim.sync_current(self.view.q)
+  if self.bench is not None:
+   try:
+    q=self.bench.read_joints();self.sim.sync_current(q);self.display(q,'实机待机')
+   except Exception:pass
+  else:
+   self.sim.sync_current(self.view.q)
   self.msg.setText(msg);self._refresh_sim_ui()
   return ok
  def sync_cart_from_view(self):
@@ -372,12 +502,31 @@ class Studio(QWidget):
   if not self.can_control():return
   target=[b.value() for _,b in self.ctrl]
   cur=self.sim.current_q.copy()
+  if self.bench is not None:
+   if self.sim.estop:
+    self.msg.setText('急停锁存中，请先点击“解急停”。');return
+   try:
+    wire,reply,spd=self.bench.move_j(cur,target,self.sim.speed_pct)
+   except ValueError as exc:
+    self.msg.setText(str(exc));return
+   except Exception as exc:
+    self.msg.setText(f'实机下发失败，已断开：{exc}')
+    self.disconnect_bench(silent=True);return
+   shown=wire.decode('ascii').replace('\n','\\n')
+   self.sim.last_command=f'{shown} · {reply}'
+   self.sim.sync_current(target)
+   self._refresh_sim_ui()
+   self.msg.setText(f'实机已发送 {shown}（限速 {spd:.0f}%，回执：{reply}）')
+   self.benchSyncTimer.start(450)
+   return
   plan=self.sim.prepare_move_j(cur,target)
   self._refresh_sim_ui();self.msg.setText(plan.reason)
   if plan.ok and not plan.noop:
    self.start_sim_move(plan.target_q,plan.duration_s,from_q=cur)
  def sim_exec_l(self):
   if not self.can_control():return
+  if self.bench is not None:
+   self.msg.setText('阶段 1 台架实机模式暂不开放 MoveL，请使用单步 MoveJ。');return
   target_pose=[sp.value() for sp in self.cartSpins]
   cur=self.sim.current_q.copy()
   ok,plan,msg=self.sim.prepare_move_l(cur,target_pose)
@@ -387,6 +536,8 @@ class Studio(QWidget):
  def execute_points_sim(self,frames):
   if not self.can_control():
    self.msg.setText('只读模式不可执行模拟点位。');return False
+  if self.bench is not None:
+   self.msg.setText('阶段 1 台架实机模式锁定多点连跑，请先断开实机或改用单步 MoveJ。');return False
   if not self.sim.enabled or self.sim.estop:
    self.msg.setText('请先解除急停并点击“使能（模拟）”后再执行点位序列。');return False
   if len(frames)<1:
@@ -420,7 +571,7 @@ class Studio(QWidget):
  def toggle(self,key,x):
   setattr(self.view,key,x);self.view.update()
  def editable(self):
-  return self.can_control() and not self.sim.estop and not self.view.frozen and self.source in ('离线','点位','示例','手动','操控模拟')
+  return self.can_control() and not self.sim.estop and not self.view.frozen and self.source in ('离线','点位','示例','手动','操控模拟','实机待机','实机操控')
  def edit(self,i,v):
   if not self.editable():
    s,b=self.ctrl[i]
@@ -430,6 +581,13 @@ class Studio(QWidget):
     self.msg.setText('急停锁存中，请先点击“解急停”。')
    return
   self.pause();self.stop_sim_anim();q=self.view.q.copy();q[i]=v
+  if self.bench is not None:
+   try:
+    wire,_,_=validate_bench_move_j(self.sim.current_q,q,self.sim.speed_pct)
+    self.cmdPreview.setText(f'[实机待发 · 预览] {wire.decode("ascii").replace(chr(10), "\\n")}')
+   except ValueError as exc:
+    self.cmdPreview.setText(f'[实机拦截] {exc}')
+   self.display(q,'实机操控' if self.sim.enabled else '实机待机');return
   plan=plan_move_j(self.sim.current_q,q,self.sim.speed_pct)
   self.cmdPreview.setText(f'[离线模拟 · 预览] {plan.command or plan.reason}')
   try:self.display(q,'操控模拟')
@@ -453,8 +611,9 @@ class Studio(QWidget):
  def display(self,v,source='离线'):
   if self.worker and source!="主控缓存":return
   raw=source in ('主控缓存','历史帧','冻结')
+  live_hw=source in ('实机待机','实机操控')
   if self.mode==MODE_READONLY and not raw and source!='示意姿态':return
-  if not raw:require_pose(v)
+  if not raw and not live_hw:require_pose(v)
   if not self.worker and self.mode==MODE_READONLY:
    self.status.setText('●  已断开' if source=='冻结' else '●  未连接')
    self.status.setStyleSheet('')
@@ -463,7 +622,7 @@ class Studio(QWidget):
   if not raw:self.detailBtn.setEnabled(False)
   self.view.frozen=source=='冻结';self.view.q=list(v)
   self.view.source=source
-  if self.can_control() and not self.sim.enabled and not self.sim.estop:
+  if self.can_control() and not self.sim.enabled and not self.sim.estop and self.bench is None:
    self.sim.sync_current(self.view.q)
   for i,((s,b),x,(a,c),(state,name)) in enumerate(zip(self.ctrl,v,LIMITS,self.states)):
    with QSignalBlocker(s),QSignalBlocker(b):
@@ -666,6 +825,7 @@ class Studio(QWidget):
   self.detailBtn.setEnabled(bool(self.session['packets'] or self.session['checks']))
   self.diag.refresh();self.msg.setText(w.reason+'  /  断开监视不会停止电机');w.deleteLater()
  def closeEvent(self,e):
+  self.disconnect_bench(silent=True)
   self.stop_sim_anim()
   if self.worker:
    self.worker.stop.set()

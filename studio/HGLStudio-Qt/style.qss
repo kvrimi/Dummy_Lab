@@ -70,7 +70,10 @@ QPushButton#modeBtn:checked { background:#deff81; color:#1f1d24; border-color:#d
 QPushButton#subModeBtn { background:rgba(255,255,255,110); color:#3a2f4d; border:1px solid rgba(90,70,120,60); border-radius:10px; padding:3px 9px; font-size:12px; font-weight:bold; }
 QPushButton#subModeBtn:checked { background:#3d2d57; color:#ffffff; border-color:#3d2d57; }
 QFrame#safetyDeck { background:#dfd7ef; border:1px solid #c5b7e0; border-radius:12px; }
-QLabel#lockBadge { background:#3f2d56; color:#f4ecff; border-radius:8px; padding:2px 7px; font-size:11px; font-weight:bold; }
+QPushButton#hwLockBtn { background:#3f2d56; color:#f4ecff; border:1px solid #3f2d56; border-radius:8px; padding:3px 8px; font-size:11px; font-weight:bold; }
+QPushButton#hwLockBtn:hover { background:#553e73; }
+QPushButton#hwLiveBtn { background:#b54708; color:#ffffff; border:1px solid #b54708; border-radius:8px; padding:3px 8px; font-size:11px; font-weight:bold; }
+QPushButton#hwLiveBtn:hover { background:#d45a12; }
 QLabel#cmdPreview { background:#2a2631; color:#cfe891; border-radius:8px; padding:2px 8px; font:11px "Consolas"; }
 QPushButton#enableBtn { background:#2f6f47; color:#ffffff; border-color:#2f6f47; font-weight:bold; padding:4px 9px; border-radius:10px; }
 QPushButton#enableBtn:hover { background:#388656; }
