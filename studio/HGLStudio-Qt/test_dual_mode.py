@@ -326,6 +326,7 @@ def test_qt_dual_mode():
         w.set_mode(MODE_CONTROL)
         a.processEvents()
         sent = []
+        bench_q = [0.00, -75.15, 180.12, 0.00, 0.00, 0.00]
         class FakeBenchDev:
             in_waiting = 0
             def __init__(self, **kw):
@@ -337,12 +338,15 @@ def test_qt_dual_mode():
             def write(self, v):
                 sent.append(v)
                 if v == b'#GETJPOS\n':
-                    # Include real-world <=1 deg boundary jitter on J2/J3
-                    self.buf = b'ok 0.00 -75.15 180.12 0.00 0.00 0.00\r\n'
+                    self.buf = ('ok ' + ' '.join(f'{x:.2f}' for x in bench_q) + '\r\n').encode()
                 elif v == b'!START\n':
                     self.buf = b'Started ok\r\n'
                 elif v == b'!DISABLE\n':
                     self.buf = b'Disabled ok\r\n'
+                elif v.startswith(b'&'):
+                    parts = [float(x) for x in v[1:].decode().strip().split(',')]
+                    bench_q[:] = parts[:6]
+                    self.buf = b'ok\r\n'
                 else:
                     self.buf = b'ok\r\n'
                 return len(v)
@@ -365,6 +369,10 @@ def test_qt_dual_mode():
                     assert not s.isVisible() and b.isReadOnly()
                 assert w.sim_enable()
                 assert b'!START\n' in sent
+                # Live bench 3D model uses physical joint angles directly (no J2/J3 backward inversion)
+                import viewport, numpy as np
+                w.display([10.0, -60.0, 170.0, 0.0, 0.0, 0.0], '实机操控')
+                assert np.allclose(w.view.model_frames(), viewport.chain([10.0, -60.0, 170.0, 0.0, 0.0, 0.0], apply_sign=False))
                 # Click-once and hold-to-repeat real-time synchronized jogging (unblocked by <=1° J2/J3 jitter)
                 w.jogStepBox.setCurrentText('2°')
                 w.jog_press(0, 1)  # immediate +2° step on J1
@@ -376,7 +384,7 @@ def test_qt_dual_mode():
                 w.jog_release()
                 assert not w.jogTimer.isActive()
                 # Far out-of-range unmoved axis surfaces clear guidance in cmdPreview and recovers via J2 +
-                w.sim.sync_current([4.0, -78.31, 180.0, 0.0, 0.0, 0.0])
+                bench_q[:] = [4.0, -78.31, 180.0, 0.0, 0.0, 0.0]
                 w.jog_press(0, 1)
                 assert '[实机拦截]' in w.cmdPreview.text() and 'J2' in w.cmdPreview.text()
                 w.jog_press(1, 1)
