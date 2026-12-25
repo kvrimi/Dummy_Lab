@@ -87,10 +87,10 @@ class Studio(QWidget):
   self.mode=MODE_READONLY;self.sim=ControlSimulator(HOME);self.simAnim=None;self.bench=None
   self.offlinePose=(HOME.copy(),'离线')
   self.simTimer=QTimer(self);self.simTimer.timeout.connect(self.sim_tick)
-  self._benchTarget=None;self._benchStable=0
+  self._benchTarget=None;self._benchStable=0;self._benchLastTx=0.0
   self.benchSyncTimer=QTimer(self);self.benchSyncTimer.setInterval(150);self.benchSyncTimer.timeout.connect(self.bench_sync_readback)
   self.jogStep=2.0;self._jogActive=None
-  self.jogTimer=QTimer(self);self.jogTimer.setInterval(180);self.jogTimer.timeout.connect(self._jog_repeat)
+  self.jogTimer=QTimer(self);self.jogTimer.setInterval(110);self.jogTimer.timeout.connect(self._jog_repeat)
   self.check_pending=False;self.sessions=[];self.source="离线";self.worker=None;self.frames=[];self.t=0;self.log=Frames();self.last=0
   self.playTimer=QTimer(self);self.playTimer.timeout.connect(self.tick)
   self.watch=QTimer(self);self.watch.timeout.connect(self.timeout)
@@ -489,25 +489,47 @@ class Studio(QWidget):
   if not self._jogActive or not self.can_control() or self.sim.estop:
    self.jog_release();return
   axis,sign=self._jogActive
+  if self.bench is not None:
+   if not self.sim.enabled:
+    self.jog_release();return
+   try:
+    q=self.bench.read_joints()
+   except Exception as exc:
+    self.msg.setText(f'实机回读异常，已自动断开：{exc}')
+    self.disconnect_bench(silent=True);return
+   self.sim.sync_current(q)
+   self.display(q,'实机操控')
+   if self._benchTarget is not None and self._benchTarget[0]==axis:
+    rem=abs(q[axis]-self._benchTarget[1])
+    if rem>0.45 and (time.monotonic()-self._benchLastTx)<0.65:
+     return
+   hold_step=min(self.jogStep,1.0)
+   if not self.jog_once(axis,sign,step=hold_step,base_override=q):
+    self.jog_release()
+   return
   if not self.jog_once(axis,sign):
    self.jog_release()
- def jog_once(self,axis,sign):
+ def jog_once(self,axis,sign,step=None,base_override=None):
   if not self.can_control() or self.sim.estop:return False
+  step_deg=self.jogStep if step is None else float(step)
   if self.bench is not None:
    if not self.sim.enabled:
     self.cmdPreview.setText('[实机未使能] 请先点击“使能(实机)”再点动电机。')
     self.msg.setText('请先点击“使能(实机)”再点动电机。');return False
-   try:
-    base=self.bench.read_joints()
-   except Exception as exc:
-    self.msg.setText(f'实机回读异常，已自动断开：{exc}')
-    self.disconnect_bench(silent=True);return False
-   self.sim.sync_current(base)
-   self.display(base,'实机操控')
+   if base_override is None:
+    try:
+     base=self.bench.read_joints()
+    except Exception as exc:
+     self.msg.setText(f'实机回读异常，已自动断开：{exc}')
+     self.disconnect_bench(silent=True);return False
+    self.sim.sync_current(base)
+    self.display(base,'实机操控')
+   else:
+    base=list(base_override)
   else:
    base=self.sim.current_q.copy() if self.sim.enabled else self.view.q.copy()
   lo,hi=LIMITS[axis]
-  nxt=round(max(lo,min(hi,base[axis]+sign*self.jogStep)),2)
+  nxt=round(max(lo,min(hi,base[axis]+sign*step_deg)),2)
   if abs(nxt-base[axis])<=1e-4:
    msg=f'J{axis+1} 已到达软件限位边界（{lo}° ~ {hi}°）。'
    if self.bench is not None:self.cmdPreview.setText(f'[实机限位] {msg}')
@@ -523,10 +545,10 @@ class Studio(QWidget):
     self.msg.setText(f'实机点动通信异常，已自动断开：{exc}')
     self.disconnect_bench(silent=True);return False
    shown=wire.decode('ascii').replace('\n','\\n')
-   self._benchTarget=(axis,nxt)
+   self._benchTarget=(axis,nxt);self._benchLastTx=time.monotonic()
    self.sim.last_command=f'{shown} · {reply}'
    self.cmdPreview.setText(f'[实机点动 · {spd:.0f}%] 已下发 J{axis+1}→{nxt:.2f}°（当前 {base[axis]:.2f}°）· {reply}')
-   self.msg.setText(f'实机点动 J{axis+1}：目标 {nxt:.2f}°，实机当前 {base[axis]:.2f}°（步长 {self.jogStep:g}°，速度 {spd:.0f}%）')
+   self.msg.setText(f'实机点动 J{axis+1}：目标 {nxt:.2f}°，实机当前 {base[axis]:.2f}°（步长 {step_deg:g}°，速度 {spd:.0f}%）')
    self._start_bench_sync(fast=True)
    return True
   self.sim.sync_current(target)
@@ -534,7 +556,7 @@ class Studio(QWidget):
   self.sim.last_command=plan.command
   self.display(target,'操控模拟')
   self.cmdPreview.setText(f'[离线点动 · 未下发] {plan.command}')
-  self.msg.setText(f'离线同步点动 J{axis+1} → {nxt:.2f}°（步长 {self.jogStep:g}°）')
+  self.msg.setText(f'离线同步点动 J{axis+1} → {nxt:.2f}°（步长 {step_deg:g}°）')
   return True
  def jog_release(self):
   was_active=self._jogActive is not None or self.jogTimer.isActive()

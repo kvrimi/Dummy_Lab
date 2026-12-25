@@ -374,18 +374,25 @@ def test_qt_dual_mode():
                 import viewport, numpy as np
                 w.display([10.0, -60.0, 170.0, 0.0, 0.0, 0.0], '实机操控')
                 assert np.allclose(w.view.model_frames(), viewport.chain([10.0, -60.0, 170.0, 0.0, 0.0, 0.0], apply_sign=False))
-                # Click-once and hold-to-repeat real-time synchronized jogging (unblocked by <=1° J2/J3 jitter & stray async 'ok')
+                # Click-once and zero-backlog hold-to-repeat jogging (instant stop on release)
                 w.jogStepBox.setCurrentText('2°')
                 w.jog_press(0, 1)  # immediate +2° step on J1; jogTimer MUST start for hold-to-repeat
                 assert w.jogTimer.isActive() and '[实机拦截]' not in w.cmdPreview.text()
                 assert b'&2.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
-                w._jog_repeat()  # simulated hold repeat -> reads 2.00° and sends +2° more
-                assert w.view.q[0] == 2.0 and b'&4.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
+                # While motor is still mid-flight (0.50° vs target 2.00°), _jog_repeat MUST NOT queue another MoveJ
+                bench_q[0] = 0.50
+                tx_before = len(sent)
+                w._jog_repeat()
+                assert w.view.q[0] == 0.50 and not any(m.startswith(b'&') for m in sent[tx_before:])
+                # Once motor nears target (1.70° within 0.45° of 2.00°), _jog_repeat sends a small 1.0° hold step
+                bench_q[0] = 1.70
+                w._jog_repeat()
+                assert b'&2.70,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
                 w.jog_release()
                 assert not w.jogTimer.isActive()
-                # Continuous readback tracks to 4.00°, settles to [实机到位] and drops to 600 ms heartbeat
+                # Continuous readback tracks to 2.70°, settles to [实机到位] and drops to 600 ms heartbeat
                 w.bench_sync_readback()
-                assert w.view.q[0] == 4.0 and w.sim.current_q[0] == 4.0
+                assert w.view.q[0] == 2.70 and w.sim.current_q[0] == 2.70
                 w.bench_sync_readback()
                 assert '[实机到位]' in w.cmdPreview.text() and w.benchSyncTimer.interval() == 600
                 # Far out-of-range unmoved axis surfaces clear guidance in cmdPreview and recovers via J2 +
