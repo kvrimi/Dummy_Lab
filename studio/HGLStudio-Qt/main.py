@@ -14,7 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,QSignalBlocker
 from PySide6.QtGui import QFontDatabase,QFont,QIcon
 from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QSlider,QDoubleSpinBox,QComboBox,QHBoxLayout,QVBoxLayout,QCheckBox,QFrame,QFileDialog,QMessageBox,QSizePolicy)
-from viewport import View,tip,np,ROOT
+from viewport import View,tip,np,ROOT,AXIS_SIGN
 from reference_fk import fk,candidate,observed,q as historic
 from monitor import Monitor,FRAME_AGE
 from economic import HOME,LIMITS,INIT,axis_state,warning,require_pose,CACHE_NOTICE,limit_excess
@@ -529,9 +529,13 @@ class Studio(QWidget):
   else:
    base=self.sim.current_q.copy() if self.sim.enabled else self.view.q.copy()
   lo,hi=LIMITS[axis]
-  nxt=round(max(lo,min(hi,base[axis]+sign*step_deg)),2)
+  cmd_sign=sign*AXIS_SIGN[axis] if self.bench is not None else sign
+  nxt=round(max(lo,min(hi,base[axis]+cmd_sign*step_deg)),2)
   if abs(nxt-base[axis])<=1e-4:
-   msg=f'J{axis+1} 已到达软件限位边界（{lo}° ~ {hi}°）。'
+   if self.bench is not None and axis==2 and cmd_sign>0 and base[axis]>=hi-1e-4:
+    msg='J3 主控原角已到固件上限 180°（因 J3 实机与固件反向，继续展开需翻转固件/驱动极性）'
+   else:
+    msg=f'J{axis+1} 已到达软件限位边界（{lo}° ~ {hi}°）。'
    if self.bench is not None:self.cmdPreview.setText(f'[实机限位] {msg}')
    self.msg.setText(msg);return False
   target=base.copy();target[axis]=nxt
@@ -547,8 +551,9 @@ class Studio(QWidget):
    shown=wire.decode('ascii').replace('\n','\\n')
    self._benchTarget=(axis,nxt);self._benchLastTx=time.monotonic()
    self.sim.last_command=f'{shown} · {reply}'
-   self.cmdPreview.setText(f'[实机点动 · {spd:.0f}%] 已下发 J{axis+1}→{nxt:.2f}°（当前 {base[axis]:.2f}°）· {reply}')
-   self.msg.setText(f'实机点动 J{axis+1}：目标 {nxt:.2f}°，实机当前 {base[axis]:.2f}°（步长 {step_deg:g}°，速度 {spd:.0f}%）')
+   dir_txt='+' if sign>0 else '−'
+   self.cmdPreview.setText(f'[实机点动 · {spd:.0f}%] J{axis+1} {dir_txt} → 主控目标 {nxt:.2f}°（当前 {base[axis]:.2f}°）· {reply}')
+   self.msg.setText(f'实机点动 J{axis+1} {dir_txt}：主控目标 {nxt:.2f}°，当前 {base[axis]:.2f}°（步长 {step_deg:g}°，速度 {spd:.0f}%）')
    self._start_bench_sync(fast=True)
    return True
   self.sim.sync_current(target)

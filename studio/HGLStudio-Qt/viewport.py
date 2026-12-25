@@ -16,8 +16,9 @@ def transform(axis,angle,offset):
  m=np.eye(4);c=cos(radians(angle));s=sin(radians(angle))
  i=(axis+1)%3;k=(axis+2)%3;m[i,i]=m[k,k]=c;m[i,k]=-s;m[k,i]=s;m[:3,3]=offset
  return m
-# Real-hardware axis direction mapping for controller feedback relative to INIT.
-AXIS_SIGN=(1,-1,-1,1,-1,-1)
+# Assembled real-hardware axis direction mapping for controller feedback relative to INIT.
+# Verified on full assembly (2026-12-25): J1/J2/J4 match directly (+1); J3/J5/J6 are inverted (-1).
+AXIS_SIGN=(1,1,-1,1,-1,-1)
 def map_feedback_angles(q):
  return [INIT[i]+AXIS_SIGN[i]*(q[i]-INIT[i]) for i in range(6)]
 def chain(q,*,apply_sign=False):
@@ -48,7 +49,7 @@ class View(QWidget):
   self.source='离线';self.q=[0,0,90,0,0,0];self.ref=None;self.shell=True;self.guides=False;self.labels=True;self.grid=True
   self.drag=None;self._layers={};self.reset()
  def model_frames(self):
-  return chain(self.q,apply_sign=self.source in ('主控缓存','冻结'))
+  return chain(self.q,apply_sign=self.source in ('主控缓存','冻结','实机待机','实机操控'))
  def hideEvent(self,event):
   self._layers.clear()
   self.drag=None
