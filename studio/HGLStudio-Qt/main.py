@@ -22,7 +22,7 @@ from controller_pose import controller_fk
 from pose_check import PoseCheck,diff
 from control_sim import (MODE_READONLY,MODE_CONTROL,ControlSimulator,plan_move_j,
                          format_command,SIM_DEFAULT_SPEED_PCT)
-from bench_tx import BenchSession,BENCH_MAX_SPEED_PCT,validate_bench_move_j
+from bench_tx import BenchSession,BENCH_MAX_SPEED_PCT
 def validate():
  rng=np.random.default_rng(77);err=0
  lo,hi=zip(*LIMITS)
@@ -87,7 +87,7 @@ class Studio(QWidget):
   self.mode=MODE_READONLY;self.sim=ControlSimulator(HOME);self.simAnim=None;self.bench=None
   self.offlinePose=(HOME.copy(),'离线')
   self.simTimer=QTimer(self);self.simTimer.timeout.connect(self.sim_tick)
-  self._benchSyncLeft=0;self._benchSyncStable=0
+  self._benchTarget=None;self._benchStable=0
   self.benchSyncTimer=QTimer(self);self.benchSyncTimer.setInterval(150);self.benchSyncTimer.timeout.connect(self.bench_sync_readback)
   self.jogStep=2.0;self._jogActive=None
   self.jogTimer=QTimer(self);self.jogTimer.setInterval(180);self.jogTimer.timeout.connect(self._jog_repeat)
@@ -389,14 +389,17 @@ class Studio(QWidget):
   self.sim.set_speed(self.speedSlider.value());self.speedVal.setText(f'{self.speedSlider.value()}%')
   self.display(q,'实机待机')
   self._refresh_sim_ui()
+  self._start_bench_sync(fast=False)
   self.msg.setText('已连接 COM4（阶段 1 台架实机模式 · 默认 10% 低速 · 急停直发 !DISABLE）。点“使能(实机)”后，可直接点按或长按各轴 − / + 同步点动！')
   return True
- def _start_bench_sync(self,polls=20):
+ def _start_bench_sync(self,fast=True):
   if self.bench is None:return
-  self._benchSyncLeft=max(1,int(polls));self._benchSyncStable=0
+  self._benchStable=0
+  interval=150 if fast else 600
+  if self.benchSyncTimer.interval()!=interval:self.benchSyncTimer.setInterval(interval)
   if not self.benchSyncTimer.isActive():self.benchSyncTimer.start()
  def _stop_bench_sync(self):
-  self.benchSyncTimer.stop();self._benchSyncLeft=0;self._benchSyncStable=0
+  self.benchSyncTimer.stop();self._benchTarget=None;self._benchStable=0
  def disconnect_bench(self,silent=False):
   self.jog_release()
   self._stop_bench_sync()
@@ -427,14 +430,27 @@ class Studio(QWidget):
   self.sim.sync_current(q)
   if self.mode==MODE_CONTROL:
    self.display(q,'实机操控' if self.sim.enabled else '实机待机')
-  if self._jogActive is None:
-   self._benchSyncLeft-=1
-   self._benchSyncStable=self._benchSyncStable+1 if delta<0.03 else 0
-   if self._benchSyncLeft<=0 or self._benchSyncStable>=3:
-    self._stop_bench_sync()
+  if self._benchTarget is not None:
+   ax,tgt=self._benchTarget
+   reached=abs(q[ax]-tgt)<0.08
+   if reached or delta<0.03:
+    self._benchStable+=1
+   else:
+    self._benchStable=0
+   if self._benchStable>=2 and self._jogActive is None:
+    self.cmdPreview.setText(f'[实机到位] J{ax+1} = {q[ax]:.2f}°（目标 {tgt:.2f}°）')
+    self._benchTarget=None;self._benchStable=0
+    self.benchSyncTimer.setInterval(600)
+  elif self._jogActive is None:
+   self._benchStable=self._benchStable+1 if delta<0.03 else 0
+   if self._benchStable>=3 and self.benchSyncTimer.interval()<600:
+    self.benchSyncTimer.setInterval(600)
  def sim_speed_changed(self,v):
   if not self.can_control():return
   self.sim.set_speed(v);self.speedVal.setText(f'{v}%')
+  if self.bench is not None:
+   self.cmdPreview.setText(f'[实机 COM4] 点动速度已设为 {v}%（上限 {int(BENCH_MAX_SPEED_PCT)}%）')
+   return
   if self.sim.enabled and not self.sim.estop and self.view.q!=self.sim.current_q:
    plan=plan_move_j(self.sim.current_q,self.view.q,self.sim.speed_pct)
    self.cmdPreview.setText(f'[预览] {plan.command or plan.reason}')
@@ -453,7 +469,7 @@ class Studio(QWidget):
    self.sim.last_command=f'!START\\n · {reply}'
    self.display(q,'实机操控');self._refresh_sim_ui()
    self.msg.setText(f'实机已使能（!START → {reply}）。如需立刻松轴请点“急停”或“失能”。')
-   self._start_bench_sync(polls=16)
+   self._start_bench_sync(fast=True)
    return True
   ok,msg=self.sim.enable(self.view.q)
   self.msg.setText(msg);self._refresh_sim_ui()
@@ -508,12 +524,13 @@ class Studio(QWidget):
     self.msg.setText(f'实机点动通信异常，已自动断开：{exc}')
     self.disconnect_bench(silent=True);return False
    shown=wire.decode('ascii').replace('\n','\\n')
+   self._benchTarget=(axis,nxt)
    self.sim.sync_current(q_now)
    self.sim.last_command=f'{shown} · {reply}'
    self.display(q_now,'实机操控')
-   self.cmdPreview.setText(f'[实机点动 · {spd:.0f}%] 目标 J{axis+1}→{nxt:.2f}° | 实机 {q_now[axis]:.2f}° · {reply}')
+   self.cmdPreview.setText(f'[实机点动 · {spd:.0f}%] 已下发 J{axis+1}→{nxt:.2f}°（当前 {q_now[axis]:.2f}°）· {reply}')
    self.msg.setText(f'实机点动 J{axis+1}：目标 {nxt:.2f}°，实机当前 {q_now[axis]:.2f}°（步长 {self.jogStep:g}°，速度 {spd:.0f}%）')
-   self._start_bench_sync(polls=20)
+   self._start_bench_sync(fast=True)
    return True
   self.sim.sync_current(target)
   plan=plan_move_j(base,target,self.sim.speed_pct)
@@ -526,7 +543,7 @@ class Studio(QWidget):
   was_active=self._jogActive is not None or self.jogTimer.isActive()
   self.jogTimer.stop();self._jogActive=None
   if was_active and self.bench is not None and self.sim.enabled and not self.sim.estop:
-   self._start_bench_sync(polls=20)
+   self._start_bench_sync(fast=True)
  def sim_disable(self):
   self.jog_release()
   self.stop_sim_anim();self._stop_bench_sync()
@@ -620,26 +637,9 @@ class Studio(QWidget):
     self.stop_sim_anim();self.sync_cart_from_view()
     self.msg.setText('模拟执行完成（实机 TX 已锁定，未下发真实指令）')
  def sim_exec_j(self):
-  if not self.can_control():return
+  if not self.can_control() or self.bench is not None:return
   target=[b.value() for _,b in self.ctrl]
   cur=self.sim.current_q.copy()
-  if self.bench is not None:
-   if self.sim.estop:
-    self.msg.setText('急停锁存中，请先点击“解急停”。');return
-   try:
-    wire,reply,spd=self.bench.move_j(cur,target,self.sim.speed_pct)
-   except ValueError as exc:
-    self.msg.setText(str(exc));return
-   except Exception as exc:
-    self.msg.setText(f'实机下发失败，已断开：{exc}')
-    self.disconnect_bench(silent=True);return
-   shown=wire.decode('ascii').replace('\n','\\n')
-   self.sim.last_command=f'{shown} · {reply}'
-   self.sim.sync_current(target)
-   self._refresh_sim_ui()
-   self.msg.setText(f'实机已发送 {shown}（限速 {spd:.0f}%，回执：{reply}）')
-   self._start_bench_sync(polls=20)
-   return
   plan=self.sim.prepare_move_j(cur,target)
   self._refresh_sim_ui();self.msg.setText(plan.reason)
   if plan.ok and not plan.noop:
@@ -694,6 +694,7 @@ class Studio(QWidget):
  def editable(self):
   return self.can_control() and not self.sim.estop and not self.view.frozen and self.source in ('离线','点位','示例','手动','操控模拟','实机待机','实机操控')
  def edit(self,i,v):
+  if self.bench is not None:return
   if not self.editable():
    s,b=self.ctrl[i]
    with QSignalBlocker(s),QSignalBlocker(b):
@@ -702,13 +703,6 @@ class Studio(QWidget):
     self.msg.setText('急停锁存中，请先点击“解急停”。')
    return
   self.pause();self.stop_sim_anim();q=self.view.q.copy();q[i]=v
-  if self.bench is not None:
-   try:
-    wire,_,_=validate_bench_move_j(self.sim.current_q,q,self.sim.speed_pct)
-    self.cmdPreview.setText(f'[实机待发 · 预览] {wire.decode("ascii").replace(chr(10), "\\n")}')
-   except ValueError as exc:
-    self.cmdPreview.setText(f'[实机拦截] {exc}')
-   self.display(q,'实机操控' if self.sim.enabled else '实机待机');return
   plan=plan_move_j(self.sim.current_q,q,self.sim.speed_pct)
   self.cmdPreview.setText(f'[离线模拟 · 预览] {plan.command or plan.reason}')
   try:self.display(q,'操控模拟')
