@@ -112,6 +112,19 @@ class BenchSession:
                     pass
                 raise
 
+    def _read_line_locked(self, deadline):
+        dev = self._dev
+        raw = bytearray()
+        while len(raw) < 160:
+            chunk = dev.read(1)
+            if chunk:
+                raw.extend(chunk)
+                if raw.endswith(b'\n'):
+                    return bytes(raw)
+            if time.monotonic() > deadline:
+                raise ValueError('等待主控回包超时')
+        raise ValueError('主控回包不完整')
+
     def _exchange_locked(self, wire_bytes, read_timeout=READ_TIMEOUT):
         if not self.connected or self._dev is None:
             raise RuntimeError('实机未连接')
@@ -125,26 +138,35 @@ class BenchSession:
                 dev.read(min(256, pending))
         if dev.write(wire_bytes) != len(wire_bytes):
             raise ValueError('串口写入不完整')
-        end = time.monotonic() + read_timeout
-        raw = bytearray()
-        while len(raw) < 160:
-            chunk = dev.read(1)
-            if chunk:
-                raw.extend(chunk)
-                if raw.endswith(b'\n'):
-                    break
-            if time.monotonic() > end:
-                raise ValueError('等待主控回包超时')
-        if not raw.endswith(b'\n'):
-            raise ValueError('主控回包不完整')
-        return bytes(raw)
+        return self._read_line_locked(time.monotonic() + read_timeout)
 
-    def _read_joints_locked(self):
-        raw = self._exchange_locked(b'#GETJPOS\n')
-        q = monitor.parse(raw)
-        if max(map(abs, q)) > 3600:
-            raise ValueError('关节回读超出解析范围')
-        return q
+    def _read_joints_locked(self, read_timeout=READ_TIMEOUT):
+        if not self.connected or self._dev is None:
+            raise RuntimeError('实机未连接')
+        dev = self._dev
+        reset_in = getattr(dev, 'reset_input_buffer', None)
+        if callable(reset_in):
+            reset_in()
+        else:
+            pending = getattr(dev, 'in_waiting', 0)
+            if pending:
+                dev.read(min(256, pending))
+        if dev.write(b'#GETJPOS\n') != len(b'#GETJPOS\n'):
+            raise ValueError('串口写入不完整')
+        deadline = time.monotonic() + read_timeout
+        last_err = ValueError('等待主控回包超时')
+        for _ in range(6):
+            raw = self._read_line_locked(deadline)
+            try:
+                q = monitor.parse(raw)
+            except ValueError as exc:
+                # Skip async ack/status lines (e.g. trailing 'ok\r\n' or '15\r\n' from prior MoveJ)
+                last_err = exc
+                continue
+            if max(map(abs, q)) > 3600:
+                raise ValueError('关节回读超出解析范围')
+            return q
+        raise last_err
 
     def read_joints(self):
         with self._lock:
