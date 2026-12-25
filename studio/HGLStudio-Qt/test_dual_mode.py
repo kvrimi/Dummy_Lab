@@ -355,13 +355,24 @@ def test_qt_dual_mode():
             with patch.object(monitor.serial, 'Serial', FakeBenchDev):
                 assert w.connect_bench(BenchSession(), settle_s=0)
                 assert w.bench is not None and w.speedSlider.maximum() == int(BENCH_MAX_SPEED_PCT)
+                assert w.speedSlider.value() == 10
                 assert not w.subLBtn.isEnabled() and not w.execLBtn.isEnabled()
                 assert w.sim_enable()
                 assert b'!START\n' in sent
+                # Click-once and hold-to-repeat real-time synchronized jogging
+                w.jogStepBox.setCurrentText('2°')
+                w.jog_press(0, 1)  # immediate +2° step on J1
+                assert w.view.q[0] == 2.0 and w.sim.current_q[0] == 2.0
+                assert b'&2.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
+                w._jog_repeat()  # simulated hold repeat -> +2° more
+                assert w.view.q[0] == 4.0 and w.sim.current_q[0] == 4.0
+                assert b'&4.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
+                w.jog_release()
+                assert not w.jogTimer.isActive()
                 # Valid single-axis J1 MoveJ
                 w.ctrl[0][1].setValue(15.0)
                 w.sim_exec_j()
-                assert b'&15.00,-75.00,180.00,0.00,0.00,0.00,20\n' in sent
+                assert b'&15.00,-75.00,180.00,0.00,0.00,0.00,10\n' in sent
                 # Stage-1 E-stop MUST transmit !DISABLE (never !STOP)
                 assert w.sim_estop()
                 assert sent[-1] == b'!DISABLE\n' and b'!STOP\n' not in sent

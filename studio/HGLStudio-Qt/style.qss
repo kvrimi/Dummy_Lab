@@ -60,6 +60,7 @@ QStackedWidget#motionControls QDoubleSpinBox:disabled { background:#f0edf7; bord
 QStackedWidget#motionControls QSlider::handle:horizontal:disabled { background:transparent; width:0; }
 QStackedWidget#motionControls QPushButton { background:#ded7ed; padding:3px 5px; border-radius:8px; }
 QStackedWidget#motionControls QPushButton:hover { background:#cec2e4; }
+QStackedWidget#motionControls QPushButton:disabled { background:#dedbe6; color:#575163; }
 QStackedWidget#motionControls QPushButton#primary { background:#242227; padding:4px 5px; }
 QStackedWidget#motionControls QPushButton#primary:hover { background:#4d3b67; }
 QStackedWidget#motionControls QPushButton#primary:disabled { background:#dedbe6; color:#575163; }
